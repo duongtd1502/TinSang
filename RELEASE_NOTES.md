@@ -1,4 +1,1 @@
-- Lấy tin nhanh hơn: Gemini bớt thời gian suy nghĩ, đọc các bài báo cùng lúc, trang nào quá chậm thì bỏ qua.
-- Thêm Nhật ký và góp ý trong Cài đặt: đo thời gian từng bước, bấm một nút để gửi hoặc chép.
-- Hiện số giây khi đang lấy tin.
-- Nút Chạy thử trong Nhật ký: đo tốc độ ngay mà không ghi đè tờ hôm nay.
+- Widget kéo giãn tùy ý từ 4x2 đến 4x6, hiện nhiều tin hơn và cuộn được để xem đủ 12 tin. Tin chưa đọc đứng trước.

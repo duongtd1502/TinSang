@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">Tin Sáng</string>
-    <string name="widget_big">Tin Sáng, đủ 4 mảng</string>
+    <string name="widget_big">Tin Sáng, danh sách tin</string>
     <string name="widget_next">Tin Sáng, tin tiếp theo</string>
 </resources>

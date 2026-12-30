@@ -73,7 +73,7 @@ public class CoreTest {
                 for (String line : prompt.split("\n")) if (line.startsWith("=== id: ")) {
                     String id = line.substring(8).split(" ")[0];
                     if (id.equals("vn1")) continue; // AI bỏ sót một bài
-                    a.put(new JSONObject().put("id", id).put("title", "Tựa " + id).put("what", "Chuyện <b>" + id + "</b>").put("why", id.equals("vn3") ? JSONObject.NULL : "Vì " + id).put("impact", ""));
+                    a.put(new JSONObject().put("id", id).put("title", "Tựa " + id).put("short", "Gọn " + id).put("what", "Chuyện <b>" + id + "</b>").put("why", id.equals("vn3") ? JSONObject.NULL : "Vì " + id).put("impact", ""));
                 }
                 out = "```json\n" + new JSONObject().put("items", a) + "\n```";
             }
@@ -100,7 +100,7 @@ public class CoreTest {
             for (int i = 0; i < a.length(); i++) { n.merge(a.getJSONObject(i).getString("topic"), 1, Integer::sum); urls.add(a.getJSONObject(i).getString("url")); ok(!a.getJSONObject(i).getString("title").contains("cũ"), "không có tin cũ"); }
             eq("{bd=3, cn=3, tg=3, vn=3}", n.toString(), "chia đều"); eq(12, urls.size(), "không trùng");
             JSONObject x = a.getJSONObject(0), y = a.getJSONObject(1);
-            eq("vn3", x.getString("id"), "thứ tự AI chọn"); eq("Chuyện vn3", x.getString("what"), "bỏ thẻ"); eq(Maker.UNKNOWN, x.getString("why"), "không bịa nguyên nhân"); eq("Không ảnh hưởng trực tiếp.", x.getString("impact"), "ảnh hưởng"); ok(x.getBoolean("full"), "đọc bài gốc");
+            eq("vn3", x.getString("id"), "thứ tự AI chọn"); eq("Chuyện vn3", x.getString("what"), "bỏ thẻ"); eq("Gọn vn3", x.getString("short"), "tiêu đề ngắn"); eq("", y.getString("short"), "bài bị sót không có tiêu đề ngắn"); eq(Maker.UNKNOWN, x.getString("why"), "không bịa nguyên nhân"); eq("Không ảnh hưởng trực tiếp.", x.getString("impact"), "ảnh hưởng"); ok(x.getBoolean("full"), "đọc bài gốc");
             eq("vn1", y.getString("id"), "bài bị sót vẫn còn"); ok(!y.getBoolean("full") && y.getString("what").startsWith("Mô tả"), "bài bị sót dùng mô tả");
             boolean united = false;
             for (int i = 9; i < 12; i++) united |= Integer.parseInt(a.getJSONObject(i).getString("id").substring(2)) <= 3;
