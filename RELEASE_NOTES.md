@@ -1,0 +1,1 @@
+- Bản đầu tiên: mỗi sáng 12 tin thuộc 4 mảng, AI đọc bài gốc rồi tóm tắt, có widget và lịch xem lại các ngày trước.

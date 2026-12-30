@@ -1,0 +1,214 @@
+package vn.vibecity.tinsang;
+
+import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.LinearLayout;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+public class MainActivity extends Activity {
+    static final String REPO = "duongtd1502/TinSang";
+    private final ExecutorService work = Executors.newSingleThreadExecutor(), online = Executors.newSingleThreadExecutor();
+    private WebView web;
+    private View top, bottom;
+    private volatile Ota.Info update;
+    private volatile String target = "";
+    private boolean ready;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.paper));
+        web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setBlockNetworkLoads(true); // giao diện không có đường ra mạng; chỉ phần Java lấy tin, gọi AI và cập nhật
+        s.setAllowContentAccess(false);
+        s.setAllowFileAccess(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+        });
+        web.addJavascriptInterface(new Bridge(), "Native");
+        top = new View(this); bottom = new View(this);
+        top.setBackgroundColor(getColor(R.color.red));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(getColor(R.color.paper));
+        root.addView(top, new LinearLayout.LayoutParams(-1, 0));
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(bottom, new LinearLayout.LayoutParams(-1, 0));
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            int l, t, r, bt;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                l = i.left; t = i.top; r = i.right; bt = i.bottom;
+            } else { l = in.getSystemWindowInsetLeft(); t = in.getSystemWindowInsetTop(); r = in.getSystemWindowInsetRight(); bt = in.getSystemWindowInsetBottom(); }
+            v.setPadding(l, 0, r, 0);
+            size(top, t); size(bottom, bt);
+            return in;
+        });
+        setContentView(root);
+        if (b == null) take(getIntent());
+        web.loadUrl("file:///android_asset/index.html");
+    }
+    private static void size(View v, int h) { if (v.getLayoutParams().height != h) { v.getLayoutParams().height = h; v.requestLayout(); } }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); if (ready) sendTarget(); }
+    @Override protected void onStart() {
+        super.onStart();
+        Fetch.listener = this::state;
+        Fetch.plan(this);
+        if (ready) state();
+    }
+    @Override protected void onStop() { super.onStop(); Fetch.listener = null; }
+    @Override protected void onDestroy() {
+        work.shutdown();
+        online.shutdown();
+        web.removeJavascriptInterface("Native");
+        ((LinearLayout) web.getParent()).removeAllViews();
+        web.destroy();
+        super.onDestroy();
+    }
+    @Override @SuppressWarnings("deprecation") public void onBackPressed() { web.evaluateJavascript("window.onBack&&onBack()", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
+
+    private void take(Intent i) {
+        Uri u = i == null ? null : i.getData();
+        if (u != null && "tinsang".equals(u.getScheme()) && u.getPath() != null && u.getPath().matches("/(\\d{4}-\\d{2}-\\d{2}(/[a-z]{2}\\d{1,3})?)?")) target = u.getPath().substring(1);
+    }
+    private void sendTarget() { String t = target; target = ""; if (!t.isEmpty()) send("target", obj("path", t)); }
+    private void send(String event, JSONObject data) {
+        String js = "nat(" + JSONObject.quote(event) + "," + data.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")";
+        runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
+    }
+    private static JSONObject obj(Object... kv) {
+        JSONObject o = new JSONObject();
+        try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException e) { throw new IllegalStateException(e); }
+        return o;
+    }
+    private void state() { send("state", obj("step", Fetch.step, "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
+    private void go(Intent i) { runOnUiThread(() -> { try { startActivity(i); } catch (ActivityNotFoundException e) { send("message", obj("message", "Máy không có ứng dụng để mở mục này")); } }); }
+
+    final class Bridge {
+        @JavascriptInterface public String info() { return obj("version", BuildConfig.VERSION_NAME, "trial", BuildConfig.DEBUG).toString(); }
+        @JavascriptInterface public void ready() {
+            runOnUiThread(() -> { ready = true; state(); sendTarget(); });
+            if (!BuildConfig.DEBUG && System.currentTimeMillis() - Prefs.of(MainActivity.this).getLong("checked", 0) > 86400000L) checkUpdate(false);
+        }
+        /** Ngày nào có tin, đã đọc bao nhiêu. */
+        @JavascriptInterface public String days() {
+            JSONArray a = new JSONArray();
+            for (String d : Days.list(MainActivity.this)) {
+                JSONObject x = Days.load(MainActivity.this, d);
+                if (x != null && x.optJSONArray("items") != null) a.put(obj("date", d, "all", x.optJSONArray("items").length(), "read", Days.read(x)));
+            }
+            return a.toString();
+        }
+        @JavascriptInterface public String day(String date) { JSONObject d = Days.load(MainActivity.this, date); return d == null ? "" : d.toString(); }
+        @JavascriptInterface public String topics() {
+            JSONArray a = new JSONArray();
+            for (News.Topic t : News.TOPICS) {
+                JSONArray f = new JSONArray();
+                for (News.Feed x : t.feeds) f.put(x.source);
+                a.put(obj("id", t.id, "name", t.name, "feeds", f));
+            }
+            return a.toString();
+        }
+        @JavascriptInterface public void markRead(String date, String id) {
+            work.execute(() -> { try { Days.markRead(MainActivity.this, date, id); Widget.refresh(MainActivity.this); } catch (java.io.IOException | JSONException e) { send("message", obj("message", "Chưa lưu được tin đã đọc")); } });
+        }
+        @JavascriptInterface public void open(String url) { if (url.startsWith("https://")) go(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); }
+        @JavascriptInterface public void bar(boolean green) {
+            runOnUiThread(() -> { top.setBackgroundColor(getColor(green ? R.color.green : R.color.red)); bottom.setBackgroundColor(getColor(green ? R.color.green : R.color.paper)); });
+        }
+        @JavascriptInterface public void fetch() {
+            Prefs.of(MainActivity.this).edit().putString("error", "").putInt("tries", 0).apply();
+            Fetch.now(MainActivity.this);
+        }
+
+        @JavascriptInterface public String settings() {
+            JSONArray a = new JSONArray();
+            for (String p : Ai.ALL) { String k = Prefs.api(MainActivity.this, p); a.put(obj("id", p, "name", Ai.name(p), "tail", k.length() < 8 ? "" : k.substring(k.length() - 4), "on", !k.isEmpty())); }
+            return obj("main", Prefs.main(MainActivity.this), "minute", Prefs.minute(MainActivity.this), "about", Prefs.about(MainActivity.this), "ai", a).toString();
+        }
+        @JavascriptInterface public String setKey(String provider, String key) {
+            if (!java.util.Arrays.asList(Ai.ALL).contains(provider)) return "error";
+            try { Prefs.setApi(MainActivity.this, provider, key.replaceAll("\\s+", "")); } catch (java.security.GeneralSecurityException | java.io.IOException e) { return "error"; }
+            Widget.refresh(MainActivity.this);
+            return "ok";
+        }
+        @JavascriptInterface public void set(String name, String value) {
+            SharedPreferences.Editor e = Prefs.of(MainActivity.this).edit();
+            if (name.equals("main") && java.util.Arrays.asList(Ai.ALL).contains(value)) e.putString("main", value).apply();
+            else if (name.equals("about")) e.putString("about", Text.clip(value.trim(), 300)).apply();
+            else if (name.equals("minute") && value.matches("\\d{1,4}") && Integer.parseInt(value) < 1440) { e.putInt("minute", Integer.parseInt(value)).commit(); Fetch.plan(MainActivity.this); }
+        }
+        /** Gọi thử một câu ngắn để biết khóa có dùng được không. */
+        @JavascriptInterface public void test(String provider) {
+            online.execute(() -> {
+                Map<String, String> k = new LinkedHashMap<>();
+                k.put(provider, Prefs.api(MainActivity.this, provider));
+                String m = Ai.name(provider) + " chạy tốt.";
+                boolean ok = true;
+                try { new Ai(new Http() { @Override public void pause(long ms) { } }, k).ask("Trả về đúng JSON này: {\"ok\":true}"); }
+                catch (java.io.IOException e) { ok = false; m = e.getMessage() == null ? "Lỗi mạng" : e.getMessage(); }
+                send("tested", obj("id", provider, "ok", ok, "message", m));
+            });
+        }
+        @JavascriptInterface public void pinWidget() {
+            runOnUiThread(() -> {
+                AppWidgetManager m = getSystemService(AppWidgetManager.class);
+                if (!m.isRequestPinAppWidgetSupported() || !m.requestPinAppWidget(new ComponentName(MainActivity.this, Widget.class), null, null))
+                    send("message", obj("message", "Giữ tay trên màn hình chính, chọn Widget rồi tìm Tin Sáng"));
+            });
+        }
+
+        @JavascriptInterface public void checkUpdate(boolean manual) {
+            online.execute(() -> {
+                try {
+                    Ota.Info i = Ota.check(MainActivity.this, REPO);
+                    Prefs.of(MainActivity.this).edit().putLong("checked", System.currentTimeMillis()).apply();
+                    update = i;
+                    if (i != null) send("update", obj("name", i.name, "notes", i.notes));
+                    else if (manual) send("update", obj("message", "Bạn đang dùng bản mới nhất."));
+                } catch (Exception e) {
+                    if (manual) send("update", obj("message", String.valueOf(e.getMessage()).contains("404") ? "Chưa có bản phát hành nào trên GitHub." : "Chưa kiểm tra được. Hãy xem lại kết nối mạng."));
+                }
+            });
+        }
+        @JavascriptInterface public void downloadUpdate() {
+            online.execute(() -> {
+                Ota.Info i = update;
+                if (i == null) { send("update", obj("message", "Hãy kiểm tra cập nhật lại.")); return; }
+                try {
+                    if (!getPackageManager().canRequestPackageInstalls()) {
+                        send("update", obj("name", i.name, "notes", i.notes, "message", "Hãy cho phép Tin Sáng cài ứng dụng, rồi quay lại bấm Tải và cài đặt."));
+                        go(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                        return;
+                    }
+                    Ota.download(MainActivity.this, REPO, i);
+                    send("update", obj("name", i.name, "notes", i.notes));
+                    go(Ota.installIntent(MainActivity.this));
+                } catch (Exception e) { send("update", obj("name", i.name, "notes", i.notes, "message", "Chưa tải được bản mới: " + (e.getMessage() == null ? "lỗi mạng" : e.getMessage()))); }
+            });
+        }
+    }
+}

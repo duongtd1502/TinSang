@@ -1,0 +1,5 @@
+<!-- Sao lưu các ngày đã đọc; khóa API nằm trong sharedpref nên không được sao lưu -->
+<data-extraction-rules>
+    <cloud-backup><include domain="file" path="days/"/></cloud-backup>
+    <device-transfer><include domain="file" path="days/"/></device-transfer>
+</data-extraction-rules>

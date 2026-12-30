@@ -1,0 +1,88 @@
+package vn.vibecity.tinsang;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import org.json.JSONException;
+
+/** Làm tờ tin trong nền. Đặt lịch bằng AlarmManager, chạy bằng JobScheduler khi có mạng. */
+public class Fetch extends JobService {
+    static final String FIRE = "vn.vibecity.tinsang.FETCH";
+    private static final int JOB = 1, TRIES = 6;
+    private static final long RETRY = 30 * 60000L;
+    /** Bước đang làm; chuỗi rỗng nghĩa là không chạy. */
+    static volatile String step = "";
+    static volatile Runnable listener;
+    private volatile Thread worker;
+
+    private static void tell(String s) { step = s; Runnable l = listener; if (l != null) l.run(); }
+    static boolean due(Context c) { return Prefs.ready(c) && !Days.has(c, Days.today()) && LocalTime.now().toSecondOfDay() >= Prefs.minute(c) * 60; }
+
+    static boolean triesLeft(Context c) { return !Days.today().equals(Prefs.of(c).getString("tryDay", "")) || Prefs.of(c).getInt("tries", 0) < TRIES; }
+
+    static void now(Context c) {
+        JobScheduler js = c.getSystemService(JobScheduler.class);
+        if (!step.isEmpty() || js.getPendingJob(JOB) != null) return;
+        ComponentName me = new ComponentName(c, Fetch.class);
+        if (Build.VERSION.SDK_INT >= 31 && js.schedule(new JobInfo.Builder(JOB, me).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS) return;
+        js.schedule(new JobInfo.Builder(JOB, me).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
+    }
+    private static void alarm(Context c, long at) {
+        PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, Wake.class).setAction(FIRE), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+    }
+    /** Đặt lịch cho lần lấy tin kế tiếp; tờ hôm nay còn thiếu và đã đến giờ thì lấy luôn. */
+    static void plan(Context c) {
+        LocalTime t = LocalTime.of(Prefs.minute(c) / 60, Prefs.minute(c) % 60);
+        LocalDate d = LocalDate.now();
+        if (!LocalTime.now().isBefore(t)) d = d.plusDays(1);
+        alarm(c, d.atTime(t).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
+        if (due(c)) now(c);
+    }
+
+    @Override public boolean onStartJob(JobParameters p) {
+        Thread t = new Thread(() -> { work(); jobFinished(p, false); }, "tin-sang");
+        worker = t;
+        t.start();
+        return true;
+    }
+    @Override public boolean onStopJob(JobParameters p) {
+        Thread t = worker;
+        if (t != null) t.interrupt();
+        return !Days.has(this, Days.today());
+    }
+    private void work() {
+        String today = Days.today(), error = "";
+        if (Days.has(this, today)) return;
+        try {
+            tell("Đang chuẩn bị");
+            Net net = new Http();
+            Days.save(this, new Maker(net, new Ai(net, Prefs.keys(this)), Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis()));
+        } catch (IOException | JSONException | RuntimeException e) {
+            error = Thread.currentThread().isInterrupted() ? "Máy đã tạm dừng việc lấy tin. App sẽ thử lại." : e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Có lỗi khi làm tờ tin (" + e.getClass().getSimpleName() + ").";
+        }
+        android.content.SharedPreferences s = Prefs.of(this);
+        int tries = today.equals(s.getString("tryDay", "")) ? s.getInt("tries", 0) + 1 : 1;
+        s.edit().putString("error", error).putString("tryDay", today).putInt("tries", tries).apply();
+        if (error.isEmpty()) plan(this);
+        else if (tries < TRIES && Prefs.ready(this)) alarm(this, System.currentTimeMillis() + RETRY); // khi báo thức này kêu, Wake đặt lại lịch hằng ngày
+        else plan0(this);
+        Widget.refresh(this);
+        tell("");
+    }
+    /** Hết lượt thử trong ngày: chỉ đặt lịch cho ngày mai. */
+    private static void plan0(Context c) {
+        alarm(c, LocalDate.now().plusDays(1).atTime(Prefs.minute(c) / 60, Prefs.minute(c) % 60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
+    }
+}

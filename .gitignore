@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+*.apk
+# Không bao giờ đưa khóa ký hay khóa API lên repo
+*.p12
+*.jks
+*secret*
+.env*

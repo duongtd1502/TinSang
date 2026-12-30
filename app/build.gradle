@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+def ks = System.getenv('TINSANG_KEYSTORE_PATH')
+android {
+    namespace 'vn.vibecity.tinsang'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'vn.vibecity.tinsang'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    if (ks) signingConfigs {
+        release {
+            storeFile file(ks)
+            storePassword System.getenv('TINSANG_STORE_PASSWORD')
+            keyAlias 'tinsang'
+            keyPassword System.getenv('TINSANG_STORE_PASSWORD')
+            storeType 'PKCS12'
+        }
+    }
+    buildTypes {
+        release { if (ks) signingConfig signingConfigs.release; minifyEnabled false }
+        // Bản thử cài song song với bản chính, không tự cập nhật
+        debug { applicationIdSuffix '.thu' }
+    }
+}
