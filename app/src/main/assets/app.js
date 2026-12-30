@@ -23,6 +23,7 @@ function h(tag, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) {
     if (k.startsWith('on')) v && e.addEventListener(k.slice(2), v);
     else if (k === 'class' || k.startsWith('aria') || k === 'for') { if (v !== false && v != null) e.setAttribute(k, v); }
+    else if (k === 'dataset') Object.assign(e.dataset, v);
     else e[k] = v;
   }
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c);
@@ -48,7 +49,21 @@ function toast(m) { $toast.textContent = m; $toast.classList.add('on'); clearTim
 
 function reload() { days = JSON.parse(N.days()); }
 function openDay(date) { if (!day || day.date !== date) { const s = N.day(date); day = s ? JSON.parse(s) : null; } return day; }
-function go(name, more) { screen = Object.assign({ name }, more); draw(); }
+/** Chỗ đang xem trong danh sách tin, để quay lại đúng chỗ cũ. shown: ngày và lượt đang hiện. */
+let shown = '', spot = { shown: '', top: 0 };
+function go(name, more) {
+  const from = screen, list = $view.querySelector('.body');
+  if (from.name === 'today' && list) spot = { shown, top: list.scrollTop };
+  screen = Object.assign({ name }, more); draw();
+  if (name !== 'today' || from.name === 'today' || from.name === 'done' || from.name === 'calendar') return;
+  const body = $view.querySelector('.body');
+  if (spot.shown === shown) body.scrollTop = spot.top;
+  // Đọc liền mấy tin rồi mới thoát thì tin vừa đọc có thể ở xa chỗ cũ: đưa nó vào giữa màn hình
+  const item = from.name === 'story' && [...body.querySelectorAll('.item')].find(e => e.dataset.id === from.id);
+  if (!item) return;
+  const a = item.getBoundingClientRect(), b = body.getBoundingClientRect();
+  if (a.top < b.top || a.bottom > b.bottom) body.scrollTop += a.top - b.top - (b.height - a.height) / 2;
+}
 const readCount = d => d.items.filter(i => i.read).length;
 const TURN = ['Sáng', 'Trưa', 'Chiều'];
 const turnOf = i => i.turn || 0, turnItems = (d, n) => d.items.filter(i => turnOf(i) === n), lastTurn = d => Math.max(...d.items.map(turnOf));
@@ -94,6 +109,7 @@ const SCREENS = {
           !state.ready && h('button', { class: 'link', onclick: () => N.open(KEY_PAGE.gemini) }, 'Lấy khóa Gemini miễn phí')));
     }
     const isToday = date === today(), turn = screen.turn == null || !turnItems(d, screen.turn).length ? lastTurn(d) : screen.turn, items = turnItems(d, turn);
+    shown = date + '#' + turn;
     const [y, m, n] = parts(date), unread = items.find(i => !i.read), want = isLast && state.ready && !state.step && (state.due || !isToday);
     const meta = (d.turns || []).find(t => t.turn === turn) || d, made = meta.made && isToday ? new Date(meta.made) : null, many = isToday || lastTurn(d) > 0;
     const tab = (t, k) => { const has = turnItems(d, k).length, left = turnItems(d, k).filter(i => !i.read).length; return h('button', { class: k === turn ? 'on' : '', disabled: !has, 'aria-pressed': String(k === turn), onclick: () => go('today', { date: screen.date, turn: k }) }, t, h('small', {}, has ? (left ? 'còn ' + left : 'đã xong') : isToday && state.slots ? hhmm(state.slots[k]) : 'không có')); };
@@ -106,7 +122,7 @@ const SCREENS = {
         topics.map(t => {
           const list = items.filter(i => i.topic === t.id);
           return list.length ? h('section', { class: 'group', style: hue(t.id) }, h('h2', {}, t.name), list.map(i =>
-            h('button', { class: 'item' + (i.read ? ' read' : ''), onclick: () => go('story', { date, id: i.id }) }, h('span', {}, i.title), i.read && svg(ICON.check, 'Đã đọc')))) : null;
+            h('button', { class: 'item' + (i.read ? ' read' : ''), dataset: { id: i.id }, onclick: () => go('story', { date, id: i.id }) }, h('span', {}, i.title), i.read && svg(ICON.check, 'Đã đọc')))) : null;
         }),
         h('p', { class: 'soft', style: 'padding:16px 24px 8px' }, 'Tóm tắt bởi ' + meta.ai + '.' + (meta.broken && meta.broken.length ? ' Lượt này không lấy được: ' + meta.broken.join('; ') + '.' : ''))),
       h('div', { class: 'foot' },

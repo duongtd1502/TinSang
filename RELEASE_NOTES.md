@@ -1,1 +1,1 @@
-- Sửa lỗi không tải được tin ngày cũ: giờ lấy từ cả VnExpress, Tuổi Trẻ và Thanh Niên, báo này hỏng thì dùng báo khác.
+- Đọc xong một tin rồi quay ra, danh sách đứng đúng chỗ vừa xem thay vì nhảy lên đầu trang.
