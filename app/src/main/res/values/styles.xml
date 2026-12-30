@@ -5,6 +5,10 @@
     <color name="t_tg">#0062CC</color>
     <color name="t_cn">#6B3FD4</color>
     <color name="t_bd">#1B7F3B</color>
+    <color name="s_vn">#FDECEA</color>
+    <color name="s_tg">#E8F1FD</color>
+    <color name="s_cn">#F1ECFC</color>
+    <color name="s_bd">#E8F6EC</color>
     <color name="group">#F2F2F7</color>
     <color name="red">#C8322B</color>
     <color name="green">#0B5D43</color>

@@ -40,7 +40,7 @@ const bar = (...k) => h('header', { class: 'bar' }, ...k);
 const pad = n => String(n).padStart(2, '0');
 const parts = d => d.split('-').map(Number);
 const week = d => { const [y, m, n] = parts(d); return WEEK[new Date(y, m - 1, n).getDay()]; };
-const hue = id => '--hue:var(--' + id + ')'; // màu của mảng, giống widget
+const hue = id => '--hue:var(--' + id + ');--soft-bg:var(--' + id + '-bg);--soft-line:var(--' + id + '-line)'; // màu của mảng, giống widget
 const nameOf = id => (topics.find(t => t.id === id) || { name: '' }).name;
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 let toastTimer;
@@ -53,7 +53,7 @@ const readCount = d => d.items.filter(i => i.read).length;
 
 function draw(keep) {
   const old = $view.querySelector('.body'), top = keep && old ? old.scrollTop : 0;
-  N.bar(screen.name === 'done' ? 'green' : LIGHT.includes(screen.name) ? 'light' : 'red');
+  N.bar(screen.name === 'done' ? 'green' : LIGHT.includes(screen.name) ? 'light' : screen.name === 'story' ? openDay(screen.date).items.find(i => i.id === screen.id).topic : 'red');
   $view.replaceChildren(SCREENS[screen.name]());
   const b = $view.querySelector('.body');
   if (b) b.scrollTop = top;
@@ -113,9 +113,9 @@ const SCREENS = {
     if (!i.read) { i.read = true; N.markRead(d.date, i.id); const x = days.find(q => q.date === d.date); if (x) x.read = readCount(d); }
     const same = d.items.filter(q => q.topic === i.topic), rest = d.items.slice(at + 1).concat(d.items.slice(0, at)), next = rest.find(q => !q.read);
     const t = i.time ? new Date(i.time) : null, when = t ? ', ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + ' ngày ' + t.getDate() + '/' + (t.getMonth() + 1) : '';
-    return h('div', { class: 'page' },
-      bar(icon(ICON.back, 'Về danh sách tin', () => go('today', { date: d.date })), h('span', { class: 't' }, week(d.date) + ', ' + parts(d.date)[2] + ' tháng ' + parts(d.date)[1]), h('span', { style: 'padding-right:16px' }, 'Tin ' + (same.indexOf(i) + 1) + '/' + same.length)),
-      h('div', { class: 'body' }, h('article', { class: 'story', style: hue(i.topic) }, h('p', { class: 'topic' }, nameOf(i.topic)), h('h1', {}, i.title),
+    return h('div', { class: 'page read-page', style: hue(i.topic) },
+      bar(icon(ICON.back, 'Về danh sách tin', () => go('today', { date: d.date })), h('span', { class: 't' }, nameOf(i.topic)), h('span', { style: 'padding-right:16px' }, 'Tin ' + (same.indexOf(i) + 1) + '/' + same.length)),
+      h('div', { class: 'body' }, h('article', { class: 'story' }, h('h1', {}, i.title),
         h('section', {}, h('h2', {}, 'Chuyện gì?'), h('p', {}, i.what)),
         h('section', {}, h('h2', {}, 'Vì sao?'), h('p', {}, i.why)),
         h('section', { class: 'me' }, h('h2', {}, 'Ảnh hưởng gì tới mình?'), h('p', {}, i.impact), h('p', { class: 'soft', style: 'margin-top:4px' }, 'AI suy ra từ bài báo.')),

@@ -21,7 +21,9 @@ import org.json.JSONObject;
 /** Widget chính, danh sách cuộn được. Ô cao: quyển lịch ở trên, tin gom theo mảng. Ô thấp: quyển lịch bên trái, tin xen kẽ các mảng. */
 public class Widget extends AppWidgetProvider {
     static final String[] WEEK = {"Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"};
-    private static final int[] COLOR = {R.color.t_vn, R.color.t_tg, R.color.t_cn, R.color.t_bd};
+    static final int[] COLOR = {R.color.t_vn, R.color.t_tg, R.color.t_cn, R.color.t_bd};
+    static final int[] TINT = {R.color.s_vn, R.color.s_tg, R.color.s_cn, R.color.s_bd};
+    private static final int[] TOP = {R.drawable.top_vn, R.drawable.top_tg, R.drawable.top_cn, R.drawable.top_bd}, END = {R.drawable.end_vn, R.drawable.end_tg, R.drawable.end_cn, R.drawable.end_bd};
     private static final int[] PILL = {R.drawable.pill_vn, R.drawable.pill_tg, R.drawable.pill_cn, R.drawable.pill_bd};
     /** Từ chiều cao này (khoảng 4 ô) thì đủ chỗ để gom theo mảng. */
     private static final int TALL = 350;
@@ -74,8 +76,11 @@ public class Widget extends AppWidgetProvider {
         boolean read = x.optBoolean("read");
         String shorter = x.optString("short");
         RemoteViews v = new RemoteViews(c.getPackageName(), tall ? R.layout.widget_row : R.layout.widget_row_side);
-        v.setInt(R.id.dot, "setColorFilter", c.getColor(COLOR[topic]));
-        v.setViewVisibility(R.id.dot, read ? View.INVISIBLE : View.VISIBLE);
+        if (tall) v.setInt(R.id.row, "setBackgroundResource", TINT[topic]);
+        else {
+            v.setInt(R.id.dot, "setColorFilter", c.getColor(COLOR[topic]));
+            v.setViewVisibility(R.id.dot, read ? View.INVISIBLE : View.VISIBLE);
+        }
         v.setTextViewText(R.id.title, shorter.isEmpty() ? x.optString("title") : shorter);
         v.setTextColor(R.id.title, read ? c.getColor(R.color.gray) : 0xFF000000);
         v.setContentDescription(R.id.title, News.TOPICS[topic].name + (read ? ", đã đọc: " : ": ") + x.optString("title"));
@@ -97,14 +102,19 @@ public class Widget extends AppWidgetProvider {
                 if (first) {
                     RemoteViews n = new RemoteViews(c.getPackageName(), R.layout.widget_name);
                     n.setTextViewText(R.id.name, News.TOPICS[t].name);
-                    n.setTextColor(R.id.name, c.getColor(COLOR[t]));
                     n.setInt(R.id.name, "setBackgroundResource", PILL[t]);
-                    n.setViewVisibility(R.id.line, l.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+                    n.setInt(R.id.box, "setBackgroundResource", TOP[t]);
                     l.add(n);
                     first = false;
                 }
                 l.add(row(c, day, x, t, true));
             }
+            if (first) continue;
+            // Dòng cuối của mảng bo góc dưới, để cả mảng thành một khối
+            float dp = c.getResources().getDisplayMetrics().density;
+            RemoteViews last = l.get(l.size() - 1);
+            last.setInt(R.id.row, "setBackgroundResource", END[t]);
+            last.setViewPadding(R.id.row, Math.round(12 * dp), Math.round(4 * dp), Math.round(12 * dp), Math.round(10 * dp));
         }
         return l;
     }

@@ -1,2 +1,1 @@
-- Đọc lại tin ngày cũ: mở lịch, chọn ngày chưa có tin rồi bấm Tải tin. Nguồn là kho tin theo ngày của VnExpress.
-- Widget: tên mỗi mảng nằm trong ô oval màu.
+- Mỗi mảng một màu nền: danh sách tin chia thành 4 khối màu, trang đọc tin đổi màu theo mảng, widget cũng chia khối cùng màu.
