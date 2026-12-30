@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec;
 final class Prefs {
     private static final String ALIAS = "tinsang-api";
     static SharedPreferences of(Context c) { return c.getSharedPreferences("app", Context.MODE_PRIVATE); }
-    static int minute(Context c) { return of(c).getInt("minute", 6 * 60); }
+    static int minute(Context c) { return of(c).getInt("minute", 7 * 60); }
     static String about(Context c) { return of(c).getString("about", ""); }
     static String main(Context c) { return of(c).getString("main", Ai.GEMINI); }
 
