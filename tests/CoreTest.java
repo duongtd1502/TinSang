@@ -178,7 +178,7 @@ public class CoreTest {
     static void past() throws Exception {
         java.time.LocalDate d = java.time.LocalDate.of(2026, 12, 28);
         Set<String> seen = new HashSet<>(Collections.singleton("https://vnexpress.net/bai-1-10010051.html"));
-        JSONObject x = new Maker(new Fake(), new Ai(new Fake(), keys("gemini")), s -> { }).past(d, "", seen, NOW);
+        JSONObject x = new Maker(new Fake(), new Ai(new Fake(), keys("gemini")), s -> { }).past(d, "", seen, NOW, new ArrayList<>());
         eq("2026-12-28", x.getString("date"), "ngày"); JSONArray a = x.getJSONArray("items"); eq(12, a.length(), "đủ 12 tin ngày cũ");
         for (int i = 0; i < 12; i++) {
             JSONObject o = a.getJSONObject(i);
@@ -188,12 +188,12 @@ public class CoreTest {
         // Trang ngày hỏng, RSS còn giữ tin của ngày đó
         for (int k = 0; k < 2; k++) {
             Fake r = new Fake(); r.noArchive = k == 0; r.home = k == 1;
-            JSONObject y = new Maker(r, new Ai(r, keys("gemini")), s -> { }).past(java.time.LocalDate.of(2026, 12, 30), "", new HashSet<>(), NOW);
+            JSONObject y = new Maker(r, new Ai(r, keys("gemini")), s -> { }).past(java.time.LocalDate.of(2026, 12, 30), "", new HashSet<>(), NOW, new ArrayList<>());
             eq(12, y.getJSONArray("items").length(), "lấy bù từ RSS"); eq(3, r.calls.size(), "đủ tin thì không gọi thêm AI");
         }
         // Trang ngày và RSS đều hỏng, còn danh sách bài của Tuổi Trẻ, Thanh Niên
         Fake g = new Fake(); g.noFeeds = true; g.maps = true;
-        JSONArray z = new Maker(g, new Ai(g, keys("gemini")), s -> { }).past(d, "", new HashSet<>(), NOW).getJSONArray("items");
+        JSONArray z = new Maker(g, new Ai(g, keys("gemini")), s -> { }).past(d, "", new HashSet<>(), NOW, new ArrayList<>()).getJSONArray("items");
         eq(12, z.length(), "lấy bù từ danh sách bài"); eq(4, g.calls.size(), "thêm một lượt AI để chia mảng");
         Set<String> zu = new HashSet<>();
         for (int i = 0; i < 12; i++) { JSONObject o = z.getJSONObject(i); zu.add(o.getString("url")); ok(o.getString("url").contains("261228"), "đúng ngày"); ok(o.getBoolean("full") || o.getString("id").equals("tc1"), "đọc được bài"); }
@@ -201,7 +201,7 @@ public class CoreTest {
         for (Object[] q : new Object[][]{{1, "1-5"}, {5, "1-5"}, {6, "6-10"}, {25, "21-25"}, {26, "26-31"}, {31, "26-31"}}) ok(News.sitemapUrl(true, java.time.LocalDate.of(2026, 12, (int) q[0])).endsWith("2026-12-" + q[1] + ".xml"), "file ngày " + q[0]);
         ok(News.sitemapUrl(false, java.time.LocalDate.of(2026, 2, 27)).endsWith("2026-2-26-28.xml"), "tháng 2");
         Fake f = new Fake(); f.noFeeds = true;
-        try { new Maker(f, new Ai(f, keys("gemini")), s -> { }).past(d, "", seen, NOW); ok(false, "phải báo"); } catch (IOException e) { ok(e.getMessage().contains("ngày này"), "lời báo ngày cũ"); }
+        try { new Maker(f, new Ai(f, keys("gemini")), s -> { }).past(d, "", seen, NOW, new ArrayList<>()); ok(false, "phải báo"); } catch (IOException e) { ok(e.getMessage().contains("ngày này"), "lời báo ngày cũ"); }
         for (String s : new String[]{"\"datePublished\": \"2026-12-28T09:15:00+0700\"", "<meta itemprop=\"datePublished\" content=\"2026-12-28T09:15:00+07:00\"", "<meta property=\"article:published_time\" content=\"2026-12-28T09:15+07:00\""})
             eq(Instant.parse("2026-12-28T09:15:00+07:00").toEpochMilli(), Text.published(s), "giờ trong trang: " + s);
         eq(0L, Text.published("<html>"), "trang không ghi giờ");
@@ -230,6 +230,43 @@ public class CoreTest {
         JSONObject first = Slots.merge(null, make(new Fake(), new HashSet<>(), "gemini"), 2);
         eq(2, Slots.last(first), "bỏ lỡ sáng và trưa"); eq(1, first.getJSONArray("turns").length(), "chỉ lượt chiều");
     }
+    static JSONObject at(JSONObject day, int i) throws Exception { return day.getJSONArray("items").getJSONObject(i); }
+    /** Lấy lại tin theo mô tả mới. */
+    static void again() throws Exception {
+        long H = 3600000L;
+        JSONObject day = Slots.merge(null, make(new Fake(), new HashSet<>(), "gemini"), 0);
+        eq("kỹ sư", day.getJSONArray("turns").getJSONObject(0).getString("about"), "nhớ mô tả đã dùng");
+        Set<String> seen = new HashSet<>(); for (int i = 0; i < 12; i++) seen.add(at(day, i).getString("url"));
+        day = Slots.merge(day, new Maker(new Fake(), new Ai(new Fake(), keys("gemini")), s -> { }).make("2026-12-30", "", seen, NOW + 5 * H, day), 1);
+        at(day, 0).put("read", true); at(day, 1).put("read", true).put("bad", true); // sáng: đọc một tin, loại một tin
+        String keep = at(day, 0).getString("url"), drop = at(day, 1).getString("url"), morning = day.getJSONArray("turns").getJSONObject(0).toString();
+        for (int i = 0; i < 24; i++) seen.add(at(day, i).getString("url"));
+        Set<String> gone = Slots.leaving(day, 0); eq(11, gone.size(), "giữ tin đã đọc, bỏ tin bị loại"); ok(gone.contains(drop) && !gone.contains(keep), "đúng tin");
+        seen.removeAll(gone); seen.add(drop);
+        Fake f = new Fake(); Maker m = new Maker(f, new Ai(f, keys("claude")), s -> { }); m.bad = Arrays.asList("Tin tôi không thích");
+        JSONObject fresh = m.redo("có con nhỏ", seen, NOW + 15 * H, day, 0);
+        String ask = f.prompts.get(0);
+        ok(ask.contains("có con nhỏ") && ask.contains("Người đọc đã loại") && ask.contains("Tin tôi không thích"), "AI biết mô tả mới và tin bị loại");
+        for (int i = 0; i < fresh.getJSONArray("items").length(); i++) { ok(at(fresh, i).getLong("time") <= NOW, "lượt sáng không lẫn tin buổi trưa"); ok(!at(fresh, i).getString("url").equals(drop) && !seen.contains(at(fresh, i).getString("url")), "không lấy lại tin bị loại hay tin lượt khác"); }
+        int n = fresh.getJSONArray("items").length(); ok(n > 0, "có tin");
+        JSONObject x = Slots.replace(new JSONObject(day.toString()), fresh, 0);
+        eq(12, Slots.items(x, 1).length(), "lượt trưa còn nguyên"); eq(n + 1, Slots.items(x, 0).length(), "tin đã đọc cộng tin chọn lại"); eq(1, x.getInt("rev"), "số lần sửa");
+        Set<String> ids = new HashSet<>(), urls = new HashSet<>(); int isNew = 0;
+        for (int i = 0; i < x.getJSONArray("items").length(); i++) { JSONObject o = at(x, i); ids.add(o.getString("id")); urls.add(o.getString("url")); if (o.optBoolean("fresh")) { isNew++; ok(!gone.contains(o.getString("url")), "nhãn Mới chỉ cho tin chưa từng có"); } ok(o.getString("id").matches("[a-z]{2}\\d{1,3}"), "mã tin"); }
+        eq(n + 13, ids.size(), "mã không trùng"); eq(n + 13, urls.size(), "tin không trùng"); ok(urls.contains(keep) && !urls.contains(drop), "giữ đúng tin");
+        eq(2, x.getJSONArray("turns").length(), "vẫn hai lượt");
+        for (int i = 0; i < 2; i++) { JSONObject t = x.getJSONArray("turns").getJSONObject(i); if (t.getInt("turn") == 0) { eq(NOW, t.getLong("made"), "giữ giờ gốc"); eq("có con nhỏ", t.getString("about"), "mô tả mới"); eq(isNew, t.getJSONObject("redo").getInt("added"), "đếm tin mới"); eq(n + 1 - isNew, t.getJSONObject("redo").getInt("kept"), "đếm tin cũ"); } }
+        ok(!morning.contains("redo"), "bản trước không có dấu lấy lại");
+        // Chọn lại lần nữa vẫn không trùng mã
+        JSONObject two = Slots.replace(new JSONObject(x.toString()), new JSONObject(fresh.toString()), 0); eq(2, two.getInt("rev"), "lần hai"); eq(n + 13, two.getJSONArray("items").length(), "không phình ra");
+        // Ngày cũ: gộp cả ngày về một lượt
+        JSONObject whole = Slots.replace(new JSONObject(day.toString()), new JSONObject(fresh.toString()), -1);
+        eq(1, whole.getJSONArray("turns").length(), "một lượt"); eq(n + 1, Slots.items(whole, 0).length(), "cả ngày một danh sách"); eq(0, Slots.last(whole), "không còn lượt trưa");
+        // Tờ từ bản cũ không ghi lượt
+        JSONObject plain = make(new Fake(), new HashSet<>(), "gemini"); eq(1, Slots.replace(plain, new JSONObject(fresh.toString()), 0).getJSONArray("turns").length(), "tờ bản cũ");
+        // Không có tin hợp thì báo và giữ nguyên
+        try { Maker.some(new JSONObject("{\"items\":[]}")); ok(false, "phải báo"); } catch (IOException e) { ok(e.getMessage().contains("giữ nguyên"), "lời báo"); }
+    }
     static void trace() throws Exception {
         List<String> l = Collections.synchronizedList(new ArrayList<>());
         Trace.sink = l::add;
@@ -240,5 +277,5 @@ public class CoreTest {
         ok(!all.contains("sk-abc") && !all.contains("AIza") && !all.contains("khoa-"), "nhật ký không lộ khóa");
         for (String s : l) ok(!s.contains("\n") && s.length() < 600, "mỗi việc một dòng");
     }
-    public static void main(String[] a) throws Exception { text(); whole(); strict(); fallback(); past(); slots(); trace(); System.out.println("Phần lõi: đạt"); }
+    public static void main(String[] a) throws Exception { text(); whole(); strict(); fallback(); past(); slots(); again(); trace(); System.out.println("Phần lõi: đạt"); }
 }

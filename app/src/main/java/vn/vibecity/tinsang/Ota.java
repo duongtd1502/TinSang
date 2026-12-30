@@ -48,5 +48,8 @@ final class Ota{
             if(!tmp.renameTo(dest))throw new IOException("Không lưu được APK");
         }finally{con.disconnect();if(tmp.exists())tmp.delete();}
     }
+    /** Xóa file cài đặt đã tải khi bản đó đã cài xong. */
+    static void clean(Context c){File f=new File(c.getCacheDir(),"TinSang.apk");if(!f.isFile())return;
+        try{PackageManager pm=c.getPackageManager();PackageInfo p=pm.getPackageArchiveInfo(f.getAbsolutePath(),0);if(p==null||code(p)<=code(pm.getPackageInfo(c.getPackageName(),0)))f.delete();}catch(PackageManager.NameNotFoundException e){Trace.add("Không dọn được file cài đặt");}}
     static Intent installIntent(Context c){Uri uri=Uri.parse("content://"+c.getPackageName()+".apk/TinSang.apk");return new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);}
 }

@@ -91,6 +91,7 @@ public class Widget extends AppWidgetProvider {
         List<RemoteViews> l = new ArrayList<>();
         if (day == null || day.optJSONArray("items") == null) return l;
         List<JSONObject> all = order(Slots.items(day, Slots.last(day)));
+        all.removeIf(x -> x.optBoolean("bad")); // tin đã bấm Không hợp thì thôi hiện
         if (!tall) {
             for (JSONObject x : all) for (int t = 0; t < News.ALL.size(); t++) if (News.ALL.get(t).id.equals(x.optString("topic"))) l.add(row(c, day, x, t, false));
             return l;

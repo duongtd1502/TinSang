@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Làm tờ tin trong nền. Đặt lịch bằng AlarmManager, chạy bằng JobScheduler khi có mạng. */
 public class Fetch extends JobService {
@@ -30,6 +31,9 @@ public class Fetch extends JobService {
     static volatile long began;
     /** Ngày cũ đang tải; chuỗi rỗng nghĩa là đang làm tờ hôm nay. */
     static volatile String doing = "";
+    /** Ngày và lượt đang chọn lại; doing khi đó là "redo". */
+    static volatile String redoDate = "";
+    static volatile int redoTurn;
     private static void tell(String s) { step = s; if (!s.isEmpty()) Trace.add("Bước: " + s); Runnable l = listener; if (l != null) l.run(); }
     /** Lượt đang tới giờ, -1 nếu còn sớm. Máy tắt qua mấy lượt thì chỉ làm lượt gần nhất. */
     static int slot(Context c) { return Slots.current(Prefs.slots(c), LocalTime.now().toSecondOfDay() / 60); }
@@ -85,6 +89,56 @@ public class Fetch extends JobService {
         Prefs.of(c).edit().putString("want", date).remove("pastError").apply();
         now(c);
     }
+    /** Xin chọn lại tin. @param turns các lượt cách nhau dấu phẩy; ngày cũ thì luôn làm cả ngày */
+    static boolean redo(Context c, String date, String turns) {
+        if (!step.isEmpty() || !Days.has(c, date) || !Prefs.ready(c)) return false;
+        Prefs.of(c).edit().putString("redo", date + "#" + turns).remove("redoError").apply();
+        now(c);
+        return true;
+    }
+    private Maker maker(Ai ai) { Maker m = new Maker(new Http(), ai, Fetch::tell); m.bad = Prefs.bad(this, "title"); return m; }
+    private java.util.Set<String> seen(java.util.Set<String> s) { s.addAll(Prefs.bad(this, "url")); return s; }
+    private void workRedo(String date, String turns) {
+        long from = System.nanoTime();
+        String error = "";
+        Ai ai = new Ai(new Http(), Prefs.keys(this));
+        redoDate = date;
+        doing = "redo";
+        try {
+            head("LẤY LẠI TIN " + date + " lượt " + turns);
+            JSONObject before = Days.load(this, date);
+            if (before == null) throw new IOException("Không đọc được tờ tin đang có");
+            String about = Prefs.about(this);
+            boolean today = date.equals(Days.today());
+            for (String s : today ? turns.split(",") : new String[]{"-1"}) {
+                int turn = Integer.parseInt(s);
+                JSONObject day = Days.load(this, date), fresh;
+                if (day == null || turn >= 0 && !Slots.has(day, turn)) continue;
+                redoTurn = turn;
+                tell("Đang chuẩn bị");
+                LocalDate d = LocalDate.parse(date);
+                java.util.Set<String> seen = today ? Days.recentUrls(this) : Days.urlsNear(this, d);
+                seen.removeAll(Slots.leaving(day, turn)); // tin chưa đọc mà vẫn hợp thì được chọn lại
+                if (today) fresh = maker(ai).redo(about, seen(seen), System.currentTimeMillis(), day, turn);
+                else {
+                    java.util.List<String> told = new java.util.ArrayList<>();
+                    org.json.JSONArray a = day.getJSONArray("items");
+                    for (int i = 0; i < a.length(); i++) if (Slots.stays(a.getJSONObject(i))) told.add(a.getJSONObject(i).optString("title"));
+                    fresh = Maker.some(maker(ai).past(d, about, seen(seen), System.currentTimeMillis(), told));
+                }
+                Days.replace(this, date, fresh, turn, before);
+                before = null;
+            }
+        } catch (IOException | JSONException | RuntimeException e) {
+            error = say(e).replace(" App sẽ thử lại.", " Hãy bấm lấy lại.");
+            Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
+        }
+        Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + ai.tokens() + " token");
+        Prefs.of(this).edit().putString("redoError", error).putString("redoDate", date).apply();
+        Widget.refresh(this);
+        doing = "";
+        tell("");
+    }
     private void head(String what) {
         began = System.currentTimeMillis();
         Trace.add("=== " + what + ", app " + BuildConfig.VERSION_NAME + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ", mạng " + network() + ", pin " + (getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? "không hạn chế" : "có tối ưu"));
@@ -102,7 +156,7 @@ public class Fetch extends JobService {
             head("TẢI NGÀY CŨ " + date);
             tell("Đang chuẩn bị");
             LocalDate d = LocalDate.parse(date);
-            Days.save(this, new Maker(new Http(), ai, Fetch::tell).past(d, Prefs.about(this), Days.urlsNear(this, d), System.currentTimeMillis()));
+            Days.save(this, maker(ai).past(d, Prefs.about(this), seen(Days.urlsNear(this, d)), System.currentTimeMillis(), new java.util.ArrayList<>()));
         } catch (IOException | JSONException | RuntimeException e) {
             error = say(e).replace(" App sẽ thử lại.", " Hãy bấm tải lại.");
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
@@ -120,6 +174,12 @@ public class Fetch extends JobService {
             if (!Days.has(this, want)) workPast(want);
             if (Thread.currentThread().isInterrupted() || !due(this)) return;
         }
+        String redo = Prefs.of(this).getString("redo", "");
+        if (!redo.isEmpty()) {
+            Prefs.of(this).edit().remove("redo").apply();
+            workRedo(redo.substring(0, 10), redo.substring(11));
+            if (Thread.currentThread().isInterrupted() || !due(this)) return;
+        }
         String today = Days.today(), error = "";
         int turn = Math.max(0, slot(this));
         boolean have = Days.hasTurn(this, today, turn);
@@ -133,10 +193,9 @@ public class Fetch extends JobService {
         try {
             head("LẤY TIN " + Slots.NAME[turn].toUpperCase(java.util.Locale.ROOT));
             tell("Đang chuẩn bị");
-            Net net = new Http();
-            ai = new Ai(net, Prefs.keys(this));
+            ai = new Ai(new Http(), Prefs.keys(this));
             if (trial) Trace.add("Đây là lần chạy thử, không lưu tin");
-            org.json.JSONObject fresh = new Maker(net, ai, Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis(), Days.load(this, today));
+            JSONObject fresh = maker(ai).make(today, Prefs.about(this), seen(Days.recentUrls(this)), System.currentTimeMillis(), Days.load(this, today));
             if (!trial) Days.append(this, fresh, turn);
         } catch (IOException | JSONException | RuntimeException e) {
             error = say(e);

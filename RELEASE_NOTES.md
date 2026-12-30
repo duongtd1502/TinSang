@@ -1,1 +1,3 @@
-- Lọc tin theo 4 chủ đề: tài chính cá nhân, AI, chính sách ảnh hưởng tới bạn, bóng đá Việt Nam và Ngoại hạng Anh. Không có tin hợp thì để ít tin, không nhồi cho đủ.
+- Lấy lại tin: đổi Vài dòng về bạn xong thì chọn lại tin hôm nay hoặc một ngày cũ. Tin đã đọc được giữ, bản trước xem lại được trong 7 ngày.
+- Nút Tin này không hợp với tôi: AI nhớ và tránh tin cùng kiểu.
+- Nhẹ máy hơn khi lưu nhiều ngày; Cài đặt có mục Dung lượng đang dùng.

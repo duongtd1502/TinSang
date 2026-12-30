@@ -38,7 +38,47 @@ final class Slots {
     }
     private static JSONObject about(JSONObject day, int turn) throws JSONException {
         JSONArray broken = day.optJSONArray("broken");
-        return new JSONObject().put("turn", turn).put("made", day.optLong("made")).put("ai", day.optString("ai")).put("broken", broken == null ? new JSONArray() : broken);
+        return new JSONObject().put("turn", turn).put("made", day.optLong("made")).put("ai", day.optString("ai")).put("about", day.opt("about")).put("broken", broken == null ? new JSONArray() : broken);
+    }
+    /** Tin đã đọc thì giữ khi chọn lại, trừ tin bị đánh dấu không hợp. */
+    static boolean stays(JSONObject item) { return item.optBoolean("read") && !item.optBoolean("bad"); }
+    /** Đường dẫn các tin sẽ bị thay khi chọn lại. @param turn -1 là cả ngày */
+    static java.util.Set<String> leaving(JSONObject day, int turn) {
+        java.util.Set<String> s = new java.util.HashSet<>();
+        JSONArray a = day.optJSONArray("items");
+        for (int i = 0; a != null && i < a.length(); i++) if ((turn < 0 || of(a.optJSONObject(i)) == turn) && !stays(a.optJSONObject(i))) s.add(a.optJSONObject(i).optString("url"));
+        return s;
+    }
+    /** Thay các tin chưa đọc của một lượt bằng tin vừa chọn lại. @param turn -1 là cả ngày, gộp về một lượt */
+    static JSONObject replace(JSONObject old, JSONObject fresh, int turn) throws JSONException {
+        java.util.Set<String> gone = leaving(old, turn), ids = new java.util.HashSet<>();
+        JSONArray items = new JSONArray(), a = old.getJSONArray("items"), b = fresh.getJSONArray("items"), turns = new JSONArray(), was = old.optJSONArray("turns");
+        int to = Math.max(0, turn), kept = 0, added = 0;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject x = a.getJSONObject(i);
+            boolean mine = turn < 0 || of(x) == turn;
+            if (mine && !stays(x)) continue;
+            if (mine) { kept++; x.put("turn", to); x.remove("fresh"); }
+            ids.add(x.getString("id"));
+            items.put(x);
+        }
+        for (int i = 0; i < b.length(); i++) {
+            JSONObject x = b.getJSONObject(i);
+            String topic = x.getString("topic");
+            int n = to * 100 + 1;
+            while (!ids.add(topic + n)) n++;
+            boolean isNew = !gone.contains(x.optString("url")); // tin cũ được chọn lại thì không tính là mới
+            if (isNew) added++; else kept++;
+            items.put(x.put("id", topic + n).put("turn", to).put("fresh", isNew));
+        }
+        JSONObject now = about(fresh, to).put("redo", new JSONObject().put("at", fresh.optLong("made")).put("added", added).put("kept", kept));
+        if (was == null) was = new JSONArray().put(about(old, 0));
+        for (int i = 0; i < was.length(); i++) {
+            JSONObject t = was.getJSONObject(i);
+            if (t.optInt("turn") == to) now.put("made", t.optLong("made")); // giữ giờ gốc để các lượt sau biết đã lấy tin tới đâu
+            if (turn >= 0 && t.optInt("turn") != to) turns.put(t);
+        }
+        return old.put("items", items).put("turns", turns.put(now)).put("rev", old.optInt("rev") + 1);
     }
     /** Ghép lượt vừa làm vào tờ đang có. @param old null nếu ngày này chưa có gì */
     static JSONObject merge(JSONObject old, JSONObject fresh, int turn) throws JSONException {

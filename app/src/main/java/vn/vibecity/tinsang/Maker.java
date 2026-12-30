@@ -24,11 +24,12 @@ final class Maker {
     static final String UNKNOWN = "Chưa rõ, bài gốc không nêu.";
 
     private final Net net; private final Ai ai; private final Progress progress;
+    /** Tựa các tin người đọc đã bấm "Không hợp", để AI tránh kiểu tương tự. */
+    List<String> bad = new ArrayList<>();
     Maker(Net net, Ai ai, Progress progress) { this.net = net; this.ai = ai; this.progress = progress; }
 
     /** @param before tờ hôm nay đã có từ lượt trước, null nếu đây là lượt đầu */
     JSONObject make(String date, String about, Set<String> seen, long now, JSONObject before) throws IOException, JSONException {
-        progress.at("Đang lấy tin từ các báo");
         long since = 0;
         List<String> told = new ArrayList<>();
         if (before != null) {
@@ -37,6 +38,30 @@ final class Maker {
             for (int i = 0; turns != null && i < turns.length(); i++) since = Math.max(since, turns.getJSONObject(i).optLong("made"));
             for (int i = 0; old != null && i < old.length(); i++) told.add(old.getJSONObject(i).optString("title"));
         }
+        return run(date, about, seen, now, since, Long.MAX_VALUE, told);
+    }
+    /** Chọn lại một lượt của hôm nay. Lượt đã qua thì chỉ lấy tin đăng trước giờ của lượt đó. */
+    JSONObject redo(String about, Set<String> seen, long now, JSONObject day, int turn) throws IOException, JSONException {
+        long since = 0, own = 0;
+        JSONArray turns = day.optJSONArray("turns"), items = day.getJSONArray("items");
+        int last = 0;
+        for (int i = 0; turns != null && i < turns.length(); i++) {
+            JSONObject t = turns.getJSONObject(i);
+            int n = t.optInt("turn");
+            last = Math.max(last, n);
+            if (n < turn) since = Math.max(since, t.optLong("made")); else if (n == turn) own = t.optLong("made");
+        }
+        List<String> told = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) if (Slots.of(items.getJSONObject(i)) != turn || Slots.stays(items.getJSONObject(i))) told.add(items.getJSONObject(i).optString("title"));
+        long until = turn < last && own > 0 ? own : Long.MAX_VALUE;
+        return some(run(day.getString("date"), about, seen, Math.min(now, until), since, until, told));
+    }
+    static JSONObject some(JSONObject fresh) throws IOException, JSONException {
+        if (fresh.getJSONArray("items").length() == 0) throw new IOException("Không có tin nào hợp hơn, app giữ nguyên tin cũ.");
+        return fresh;
+    }
+    private JSONObject run(String date, String about, Set<String> seen, long now, long since, long until, List<String> told) throws IOException, JSONException {
+        progress.at("Đang lấy tin từ các báo");
         List<Callable<List<Text.Item>>> jobs = new ArrayList<>();
         for (News.Topic t : News.TOPICS) for (News.Feed f : t.feeds) jobs.add(() -> {
             long from = System.nanoTime();
@@ -48,12 +73,14 @@ final class Maker {
         });
         List<List<Text.Item>> got = together(jobs);
         JSONArray broken = new JSONArray();
+        List<Boolean> empty = new ArrayList<>();
+        for (List<Text.Item> l : got) { empty.add(l.isEmpty()); l.removeIf(i -> i.time > until); }
         Map<String, List<News.Candidate>> pool = new LinkedHashMap<>();
         Set<String> urls = new LinkedHashSet<>(seen);
         int found = 0, at = 0;
         for (News.Topic t : News.TOPICS) {
+            for (int i = 0; i < t.feeds.length; i++) if (empty.get(at + i)) broken.put(t.feeds[i].source + ", " + t.name);
             List<List<Text.Item>> feeds = got.subList(at, at += t.feeds.length);
-            for (int i = 0; i < t.feeds.length; i++) if (feeds.get(i).isEmpty()) broken.put(t.feeds[i].source + ", " + t.name);
             // Lượt trưa, chiều đưa tin ra sau lượt trước lên đầu, tin cũ hơn chưa đưa thì nối phía sau
             List<News.Candidate> c = News.pick(t, feeds, urls, now, since == 0 ? 0 : since - 3600000L, CANDIDATES);
             if (since > 0 && c.size() < CANDIDATES) {
@@ -80,7 +107,7 @@ final class Maker {
     private static java.time.LocalDate dayOf(long ms) { return java.time.Instant.ofEpochMilli(ms).atZone(Text.VN).toLocalDate(); }
 
     /** Làm lại tờ của một ngày đã qua: trang theo ngày của VnExpress, RSS nếu còn giữ, thiếu nữa thì danh sách bài của Tuổi Trẻ và Thanh Niên. */
-    JSONObject past(java.time.LocalDate day, String about, Set<String> seen, long now) throws IOException, JSONException {
+    JSONObject past(java.time.LocalDate day, String about, Set<String> seen, long now, List<String> told) throws IOException, JSONException {
         progress.at("Đang tìm tin ngày " + day.getDayOfMonth() + "/" + day.getMonthValue());
         boolean recent = dayOf(now).toEpochDay() - day.toEpochDay() <= 14;
         List<Callable<List<Text.Item>>> jobs = new ArrayList<>();
@@ -131,7 +158,7 @@ final class Maker {
         if (found == 0) throw new IOException("Không lấy được tin ngày này từ cả ba báo. Hãy xem lại kết nối mạng rồi thử lại.");
         JSONArray broken = new JSONArray();
         for (News.Topic t : News.TOPICS) if (pool.get(t.id).isEmpty()) broken.put(t.name);
-        return build(day.toString(), about, now, pool, broken, day, new ArrayList<>());
+        return build(day.toString(), about, now, pool, broken, day, told);
     }
     /** Bù cho mảng thiếu tin. Danh sách bài không ghi chuyên mục nên nhờ AI chia mảng theo tiêu đề không dấu. */
     private int more(java.time.LocalDate day, Map<String, List<News.Candidate>> pool, Set<String> urls) throws IOException {
@@ -178,7 +205,7 @@ final class Maker {
     private JSONObject build(String date, String about, long now, Map<String, List<News.Candidate>> pool, JSONArray broken, java.time.LocalDate only, List<String> told) throws IOException, JSONException {
 
         progress.at("AI đang chọn tin");
-        Map<String, List<News.Candidate>> ranked = rank(pool, ai.ask(choosePrompt(pool, told, about)));
+        Map<String, List<News.Candidate>> ranked = rank(pool, ai.ask(choosePrompt(pool, told, about, bad)));
 
         progress.at("Đang đọc bài gốc");
         List<Callable<Boolean>> reads = new ArrayList<>();
@@ -193,7 +220,7 @@ final class Maker {
         if (chosen.isEmpty()) {
             Trace.add("AI không chọn tin nào: không có tin đúng chủ đề");
             if (only != null || told.isEmpty()) throw new IOException("Chưa có tin nào đúng chủ đề bạn chọn.");
-            return new JSONObject().put("date", date).put("made", now).put("ai", ai.used).put("broken", broken).put("items", new JSONArray()); // lượt này trống, đừng thử lại mãi
+            return new JSONObject().put("date", date).put("made", now).put("ai", ai.used).put("about", about.trim()).put("broken", broken).put("items", new JSONArray()); // lượt này trống, đừng thử lại mãi
         }
         progress.at("AI đang tóm tắt");
         JSONArray items = new JSONArray();
@@ -213,7 +240,7 @@ final class Maker {
             for (int i = 0; a != null && i < a.length(); i++) if (a.optJSONObject(i) != null) done.put(a.getJSONObject(i).optString("id"), a.getJSONObject(i));
             for (News.Candidate c : part) items.put(item(c, done.get(c.id)));
         }
-        return new JSONObject().put("date", date).put("made", now).put("ai", ai.used).put("broken", broken).put("items", items);
+        return new JSONObject().put("date", date).put("made", now).put("ai", ai.used).put("about", about.trim()).put("broken", broken).put("items", items);
     }
 
     /** Chạy nhiều việc cùng lúc cho nhanh, trả kết quả đúng thứ tự. */
@@ -291,7 +318,7 @@ final class Maker {
         + "Bỏ: họp hành, ngoại giao, bổ nhiệm, khánh thành, vụ án, chính sách chỉ dành cho một địa phương hoặc ngành người đọc không thuộc về.\n"
         + "- bd, bóng đá: CHỈ bóng đá Việt Nam (đội tuyển, câu lạc bộ, V-League) và Ngoại hạng Anh. Bỏ: giải khác, môn khác, chuyện đời tư cầu thủ.\n";
 
-    static String choosePrompt(Map<String, List<News.Candidate>> pool, List<String> told, String about) {
+    static String choosePrompt(Map<String, List<News.Candidate>> pool, List<String> told, String about, List<String> bad) {
         StringBuilder p = new StringBuilder("Bạn là biên tập viên bản tin riêng cho một người. Người này CHỈ muốn đọc 4 chủ đề dưới đây.\n"
             + "Người đọc: ").append(reader(about)).append(".\n").append(RULES)
             .append("Cách chọn:\n"
@@ -304,6 +331,10 @@ final class Maker {
         if (!told.isEmpty()) {
             p.append("\n## Đã đưa hôm nay\nKhông chọn lại các sự việc này, trừ khi có diễn biến mới quan trọng:\n");
             for (String x : told) p.append("- ").append(x).append('\n');
+        }
+        if (!bad.isEmpty()) {
+            p.append("\n## Người đọc đã loại\nHọ bấm \"Không hợp\" với các tin này. Tìm điểm chung rồi bỏ tin cùng kiểu, nhưng đừng bỏ cả chủ đề chỉ vì vài tin bị loại:\n");
+            for (String x : bad) p.append("- ").append(x).append('\n');
         }
         for (News.Topic t : News.TOPICS) {
             p.append("\n## Chủ đề ").append(t.id).append(": ").append(t.name).append('\n');

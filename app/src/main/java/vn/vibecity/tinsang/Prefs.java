@@ -28,6 +28,22 @@ final class Prefs {
     static String about(Context c) { return of(c).getString("about", ""); }
     static String main(Context c) { return of(c).getString("main", Ai.GEMINI); }
 
+    private static final int BAD = 40;
+    /** Các tin người đọc bấm "Không hợp", mới nhất ở cuối, giữ 40 tin gần nhất. */
+    static synchronized org.json.JSONArray bad(Context c) { try { return new org.json.JSONArray(of(c).getString("bad", "[]")); } catch (org.json.JSONException e) { return new org.json.JSONArray(); } }
+    static synchronized void setBad(Context c, org.json.JSONObject item, boolean on) throws org.json.JSONException {
+        org.json.JSONArray a = bad(c), out = new org.json.JSONArray();
+        for (int i = on ? Math.max(0, a.length() - BAD + 1) : 0; i < a.length(); i++) if (!a.getJSONObject(i).optString("url").equals(item.optString("url"))) out.put(a.get(i));
+        if (on) out.put(new org.json.JSONObject().put("url", item.optString("url")).put("title", item.optString("title")).put("topic", item.optString("topic")));
+        of(c).edit().putString("bad", out.toString()).apply();
+    }
+    static java.util.List<String> bad(Context c, String field) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        org.json.JSONArray a = bad(c);
+        for (int i = 0; i < a.length(); i++) l.add(a.optJSONObject(i).optString(field));
+        return l;
+    }
+
     private static SecretKey key() throws GeneralSecurityException, java.io.IOException {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);

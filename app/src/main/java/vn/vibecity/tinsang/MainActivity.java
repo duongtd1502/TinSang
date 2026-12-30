@@ -121,25 +121,34 @@ public class MainActivity extends Activity {
         return o;
     }
     private static Integer[] box(int[] a) { Integer[] b = new Integer[a.length]; for (int i = 0; i < a.length; i++) b[i] = a[i]; return b; }
-    private void state() { send("state", obj("step", Fetch.step, "began", Fetch.began, "due", Fetch.due(this), "slot", Fetch.slot(this), "slots", new JSONArray(java.util.Arrays.asList(box(Prefs.slots(this)))), "doing", Fetch.doing, "pastDate", Prefs.of(this).getString("pastDate", ""), "pastError", Prefs.of(this).getString("pastError", ""), "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
+    private void state() { send("state", obj("step", Fetch.step, "began", Fetch.began, "due", Fetch.due(this), "slot", Fetch.slot(this), "slots", new JSONArray(java.util.Arrays.asList(box(Prefs.slots(this)))), "doing", Fetch.doing, "pastDate", Prefs.of(this).getString("pastDate", ""), "pastError", Prefs.of(this).getString("pastError", ""), "redoTurn", Fetch.redoTurn, "redoDate", Fetch.doing.equals("redo") ? Fetch.redoDate : Prefs.of(this).getString("redoDate", ""), "redoError", Prefs.of(this).getString("redoError", ""), "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
     private void go(Intent i) { runOnUiThread(() -> { try { startActivity(i); } catch (ActivityNotFoundException e) { send("message", obj("message", "Máy không có ứng dụng để mở mục này")); } }); }
 
     final class Bridge {
         @JavascriptInterface public String info() { return obj("version", BuildConfig.VERSION_NAME, "trial", BuildConfig.DEBUG).toString(); }
         @JavascriptInterface public void ready() {
             runOnUiThread(() -> { ready = true; state(); sendTarget(); });
+            online.execute(() -> { Days.prune(MainActivity.this); Ota.clean(MainActivity.this); });
             if (!BuildConfig.DEBUG && System.currentTimeMillis() - Prefs.of(MainActivity.this).getLong("checked", 0) > 86400000L) checkUpdate(false);
         }
         /** Ngày nào có tin, đã đọc bao nhiêu. */
         @JavascriptInterface public String days() {
-            JSONArray a = new JSONArray();
-            for (String d : Days.list(MainActivity.this)) {
-                JSONObject x = Days.load(MainActivity.this, d);
-                if (x != null && x.optJSONArray("items") != null) a.put(obj("date", d, "all", x.optJSONArray("items").length(), "read", Days.read(x)));
-            }
-            return a.toString();
+            return Days.index(MainActivity.this).toString();
         }
         @JavascriptInterface public String day(String date) { JSONObject d = Days.load(MainActivity.this, date); return d == null ? "" : d.toString(); }
+        /** Bản trước khi lấy lại tin; chuỗi rỗng nếu không có. */
+        @JavascriptInterface public String prev(String date) { JSONObject d = Days.prev(MainActivity.this, date); return d == null ? "" : d.toString(); }
+        @JavascriptInterface public String restore(String date) {
+            try { Days.restore(MainActivity.this, date); Widget.refresh(MainActivity.this); return "ok"; } catch (java.io.IOException | JSONException e) { return "error"; }
+        }
+        @JavascriptInterface public String redo(String date, String turns) { return date.matches("\\d{4}-\\d{2}-\\d{2}") && turns.matches("[0-2](,[0-2]){0,2}") && Fetch.redo(MainActivity.this, date, turns) ? "ok" : "error"; }
+        @JavascriptInterface public void markBad(String date, String id, boolean on) {
+            work.execute(() -> {
+                try { JSONObject i = Days.markBad(MainActivity.this, date, id, on); if (i != null) Prefs.setBad(MainActivity.this, i, on); Widget.refresh(MainActivity.this); }
+                catch (java.io.IOException | JSONException e) { send("message", obj("message", "Chưa lưu được lựa chọn này")); }
+            });
+        }
+        @JavascriptInterface public void forgetBad() { Prefs.of(MainActivity.this).edit().remove("bad").apply(); }
         @JavascriptInterface public String topics() {
             JSONArray a = new JSONArray();
             for (News.Topic t : News.ALL) {
@@ -174,7 +183,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String settings() {
             JSONArray a = new JSONArray();
             for (String p : Ai.ALL) { String k = Prefs.api(MainActivity.this, p); a.put(obj("id", p, "name", Ai.name(p), "tail", k.length() < 8 ? "" : k.substring(k.length() - 4), "on", !k.isEmpty())); }
-            return obj("main", Prefs.main(MainActivity.this), "slots", new JSONArray(java.util.Arrays.asList(box(Prefs.slots(MainActivity.this)))), "about", Prefs.about(MainActivity.this), "ai", a).toString();
+            return obj("main", Prefs.main(MainActivity.this), "slots", new JSONArray(java.util.Arrays.asList(box(Prefs.slots(MainActivity.this)))), "about", Prefs.about(MainActivity.this), "bad", Prefs.bad(MainActivity.this).length(), "size", Days.size(MainActivity.this), "ai", a).toString();
         }
         @JavascriptInterface public String setKey(String provider, String key) {
             if (!java.util.Arrays.asList(Ai.ALL).contains(provider)) return "error";

@@ -11,6 +11,7 @@ App Android cá nhân: ba lần mỗi ngày (7:00, 12:00, 17:00) lấy tin từ 
 - Tên model AI: `Ai.java`
 - Lời dặn AI khi chọn và tóm tắt: cuối `Maker.java`
 - Giao diện: `app/src/main/assets`
+- Lấy lại tin, giữ tin đã đọc: `Slots.replace`, `Fetch.workRedo`; file lưu và mục lục: `Days.java`
 
 ## Build và phát hành
 
