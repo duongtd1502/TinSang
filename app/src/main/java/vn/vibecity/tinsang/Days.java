@@ -51,6 +51,16 @@ final class Days {
             if (!tmp.renameTo(to)) throw new IOException("Không lưu được tin");
         }
     }
+    static boolean hasTurn(Context c, String date, int turn) { return has(c, date) && Slots.has(load(c, date), turn); }
+    /** Thêm một lượt tin vào tờ của ngày, giữ nguyên tin và dấu đã đọc của lượt trước. */
+    static void append(Context c, JSONObject fresh, int turn) throws IOException, JSONException {
+        synchronized (LOCK) {
+            String date = fresh.getString("date");
+            JSONObject old = load(c, date);
+            if (old == null && has(c, date)) throw new IOException("Không đọc được tờ tin đang có");
+            if (!Slots.has(old, turn)) save(c, Slots.merge(old, fresh, turn));
+        }
+    }
     static void markRead(Context c, String date, String id) throws IOException, JSONException {
         synchronized (LOCK) {
             JSONObject d = load(c, date);
@@ -80,9 +90,9 @@ final class Days {
         }
         return s;
     }
-    static int read(JSONObject day) {
+    static int read(JSONObject day) { return read(day.optJSONArray("items")); }
+    static int read(JSONArray a) {
         int n = 0;
-        JSONArray a = day.optJSONArray("items");
         for (int i = 0; a != null && i < a.length(); i++) if (a.optJSONObject(i).optBoolean("read")) n++;
         return n;
     }

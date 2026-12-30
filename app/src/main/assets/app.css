@@ -30,6 +30,11 @@ button:disabled{cursor:default}
 .date b{font-weight:800;font-size:88px;line-height:1.05;letter-spacing:-5px;color:var(--green);padding-right:5px}
 .date strong{display:block;font-weight:600;font-size:22px}
 .soft{color:var(--soft);font-size:15px}
+.tabs{margin:12px 14px 0;padding:3px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;border-radius:16px;background:#EDEFF0}
+.tabs button{min-height:48px;border-radius:13px;font-size:15px;font-weight:600;line-height:1.25;text-align:center}
+.tabs small{display:block;font-size:12px;font-weight:400;color:var(--soft)}
+.tabs .on{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.14)}
+.tabs button:disabled{color:#5F6B66}
 .group{margin:12px 14px 0;padding:14px 16px 6px;border-radius:22px;background:var(--soft-bg)}
 .group .item+.item{border-top:1px solid var(--soft-line)}
 .group h2{display:inline-block;padding:3px 12px;border-radius:14px;background:var(--hue);color:#fff;font-size:13px;line-height:20px;font-weight:600}

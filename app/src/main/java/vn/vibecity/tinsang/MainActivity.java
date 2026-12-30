@@ -120,7 +120,8 @@ public class MainActivity extends Activity {
         try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException e) { throw new IllegalStateException(e); }
         return o;
     }
-    private void state() { send("state", obj("step", Fetch.step, "began", Fetch.began, "doing", Fetch.doing, "pastDate", Prefs.of(this).getString("pastDate", ""), "pastError", Prefs.of(this).getString("pastError", ""), "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
+    private static Integer[] box(int[] a) { Integer[] b = new Integer[a.length]; for (int i = 0; i < a.length; i++) b[i] = a[i]; return b; }
+    private void state() { send("state", obj("step", Fetch.step, "began", Fetch.began, "due", Fetch.due(this), "slot", Fetch.slot(this), "slots", new JSONArray(java.util.Arrays.asList(box(Prefs.slots(this)))), "doing", Fetch.doing, "pastDate", Prefs.of(this).getString("pastDate", ""), "pastError", Prefs.of(this).getString("pastError", ""), "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
     private void go(Intent i) { runOnUiThread(() -> { try { startActivity(i); } catch (ActivityNotFoundException e) { send("message", obj("message", "Máy không có ứng dụng để mở mục này")); } }); }
 
     final class Bridge {
@@ -171,7 +172,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String settings() {
             JSONArray a = new JSONArray();
             for (String p : Ai.ALL) { String k = Prefs.api(MainActivity.this, p); a.put(obj("id", p, "name", Ai.name(p), "tail", k.length() < 8 ? "" : k.substring(k.length() - 4), "on", !k.isEmpty())); }
-            return obj("main", Prefs.main(MainActivity.this), "minute", Prefs.minute(MainActivity.this), "about", Prefs.about(MainActivity.this), "ai", a).toString();
+            return obj("main", Prefs.main(MainActivity.this), "slots", new JSONArray(java.util.Arrays.asList(box(Prefs.slots(MainActivity.this)))), "about", Prefs.about(MainActivity.this), "ai", a).toString();
         }
         @JavascriptInterface public String setKey(String provider, String key) {
             if (!java.util.Arrays.asList(Ai.ALL).contains(provider)) return "error";
@@ -183,7 +184,7 @@ public class MainActivity extends Activity {
             SharedPreferences.Editor e = Prefs.of(MainActivity.this).edit();
             if (name.equals("main") && java.util.Arrays.asList(Ai.ALL).contains(value)) e.putString("main", value).apply();
             else if (name.equals("about")) e.putString("about", Text.clip(value.trim(), 300)).apply();
-            else if (name.equals("minute") && value.matches("\\d{1,4}") && Integer.parseInt(value) < 1440) { e.putInt("minute", Integer.parseInt(value)).commit(); Fetch.plan(MainActivity.this); }
+            else if (name.matches("minute[12]?") && value.matches("\\d{1,4}") && Integer.parseInt(value) < 1440) { e.putInt(name, Integer.parseInt(value)).commit(); Fetch.plan(MainActivity.this); state(); }
         }
         /** Gọi thử một câu ngắn để biết khóa có dùng được không. */
         @JavascriptInterface public void test(String provider) {

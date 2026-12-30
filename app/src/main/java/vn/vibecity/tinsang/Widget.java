@@ -90,7 +90,7 @@ public class Widget extends AppWidgetProvider {
     private static List<RemoteViews> rows(Context c, JSONObject day, boolean tall) {
         List<RemoteViews> l = new ArrayList<>();
         if (day == null || day.optJSONArray("items") == null) return l;
-        List<JSONObject> all = order(day.optJSONArray("items"));
+        List<JSONObject> all = order(Slots.items(day, Slots.last(day)));
         if (!tall) {
             for (JSONObject x : all) for (int t = 0; t < News.TOPICS.length; t++) if (News.TOPICS[t].id.equals(x.optString("topic"))) l.add(row(c, day, x, t, false));
             return l;
@@ -141,10 +141,12 @@ public class Widget extends AppWidgetProvider {
     @SuppressWarnings("deprecation") private static RemoteViews big(Context c, JSONObject day, int id, boolean tall) {
         RemoteViews v = new RemoteViews(c.getPackageName(), tall ? R.layout.widget_big : R.layout.widget_side);
         LocalDate d = day == null ? LocalDate.now() : LocalDate.parse(day.optString("date"));
-        int all = day == null ? 0 : day.optJSONArray("items").length(), read = day == null ? 0 : Days.read(day);
+        JSONArray now = day == null ? new JSONArray() : Slots.items(day, Slots.last(day));
+        int all = now.length(), read = Days.read(now);
+        String part = day == null ? "" : Slots.NAME[Slots.last(day)];
         v.setTextViewText(R.id.day, String.valueOf(d.getDayOfMonth()));
         v.setTextViewText(R.id.week, WEEK[d.getDayOfWeek().getValue() - 1]);
-        v.setTextViewText(R.id.count, day == null ? (tall ? "Tin Sáng" : "") : read == all ? (tall ? "Đọc xong rồi" : "Đã xong") : "Còn " + (all - read) + (tall ? " tin" : ""));
+        v.setTextViewText(R.id.count, day == null ? (tall ? "Tin Sáng" : "") : tall ? part + (read == all ? ": đọc xong" : ": còn " + (all - read) + " tin") : part + (read == all ? ", xong" : ", còn " + (all - read)));
         if (tall) {
             v.setTextViewText(R.id.done, day == null ? "" : "Đã đọc " + read + "/" + all);
             v.setProgressBar(R.id.bar, Math.max(1, all), read, false);
@@ -167,12 +169,12 @@ public class Widget extends AppWidgetProvider {
     }
     private static RemoteViews small(Context c, JSONObject day) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_next);
-        JSONArray a = day == null ? null : day.optJSONArray("items");
+        JSONArray a = day == null ? null : Slots.items(day, Slots.last(day));
         String head = "Tin Sáng", title = empty(c), path = "";
         if (a != null) {
             head = "Đã đọc đủ " + a.length() + " tin"; title = "Xong rồi, đi làm thôi!"; path = day.optString("date");
             JSONObject next = a.length() == 0 ? null : order(a).get(0);
-            if (next != null && !next.optBoolean("read")) { head = "Tin tiếp theo, đã đọc " + Days.read(day) + "/" + a.length(); title = next.optString("title"); path += "/" + next.optString("id"); }
+            if (next != null && !next.optBoolean("read")) { head = "Tin tiếp theo, đã đọc " + Days.read(a) + "/" + a.length(); title = next.optString("title"); path += "/" + next.optString("id"); }
         }
         v.setTextViewText(R.id.count, head);
         v.setTextViewText(R.id.title, title);

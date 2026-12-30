@@ -31,9 +31,12 @@ public class Fetch extends JobService {
     /** Ngày cũ đang tải; chuỗi rỗng nghĩa là đang làm tờ hôm nay. */
     static volatile String doing = "";
     private static void tell(String s) { step = s; if (!s.isEmpty()) Trace.add("Bước: " + s); Runnable l = listener; if (l != null) l.run(); }
-    static boolean due(Context c) { return Prefs.ready(c) && !Days.has(c, Days.today()) && LocalTime.now().toSecondOfDay() >= Prefs.minute(c) * 60; }
+    /** Lượt đang tới giờ, -1 nếu còn sớm. Máy tắt qua mấy lượt thì chỉ làm lượt gần nhất. */
+    static int slot(Context c) { return Slots.current(Prefs.slots(c), LocalTime.now().toSecondOfDay() / 60); }
+    static boolean due(Context c) { int n = slot(c); return n >= 0 && Prefs.ready(c) && !Days.hasTurn(c, Days.today(), n); }
+    private static String tryKey(int turn) { return Days.today() + "#" + turn; }
 
-    static boolean triesLeft(Context c) { return !Days.today().equals(Prefs.of(c).getString("tryDay", "")) || Prefs.of(c).getInt("tries", 0) < TRIES; }
+    static boolean triesLeft(Context c) { return !tryKey(Math.max(0, slot(c))).equals(Prefs.of(c).getString("tryDay", "")) || Prefs.of(c).getInt("tries", 0) < TRIES; }
 
     static void now(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
@@ -48,13 +51,13 @@ public class Fetch extends JobService {
         PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, Wake.class).setAction(FIRE), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
-    /** Đặt lịch cho lần lấy tin kế tiếp; tờ hôm nay còn thiếu và đã đến giờ thì lấy luôn. */
+    private static long nextAt(Context c) { return Slots.next(Prefs.slots(c), java.time.LocalDateTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); }
+    /** Đặt lịch cho lượt kế tiếp; lượt hiện tại còn thiếu thì lấy luôn. */
     static void plan(Context c) {
-        LocalTime t = LocalTime.of(Prefs.minute(c) / 60, Prefs.minute(c) % 60);
-        LocalDate d = LocalDate.now();
-        if (!LocalTime.now().isBefore(t)) d = d.plusDays(1);
-        alarm(c, d.atTime(t).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
-        if (due(c)) now(c);
+        boolean late = due(c);
+        if (late && !step.isEmpty()) { alarm(c, System.currentTimeMillis() + 60000); return; } // đang bận, một phút sau xem lại
+        alarm(c, nextAt(c));
+        if (late) now(c);
     }
 
     @Override public boolean onStartJob(JobParameters p) {
@@ -68,7 +71,7 @@ public class Fetch extends JobService {
         Trace.add("ANDROID DỪNG VIỆC LẤY TIN" + (Build.VERSION.SDK_INT >= 31 ? ", mã lý do " + p.getStopReason() : ""));
         Thread t = worker;
         if (t != null) t.interrupt();
-        return !Days.has(this, Days.today());
+        return due(this);
     }
     private String network() {
         android.net.ConnectivityManager m = getSystemService(android.net.ConnectivityManager.class);
@@ -118,37 +121,36 @@ public class Fetch extends JobService {
             if (Thread.currentThread().isInterrupted() || !due(this)) return;
         }
         String today = Days.today(), error = "";
-        // Chạy thử: đi đủ các bước để đo giờ nhưng không ghi đè tờ đã có
-        boolean trial = Days.has(this, today) && Prefs.of(this).getBoolean("trial", false);
+        int turn = Math.max(0, slot(this));
+        boolean have = Days.hasTurn(this, today, turn);
+        // Chạy thử: đi đủ các bước để đo giờ nhưng không lưu tin
+        boolean trial = have && Prefs.of(this).getBoolean("trial", false);
         Prefs.of(this).edit().remove("trial").apply();
-        if (Days.has(this, today) && !trial) return;
+        if (have && !trial) return;
+        doing = trial ? "trial" : "";
         long from = System.nanoTime();
         Ai ai = null;
         try {
-            head("LẤY TIN");
+            head("LẤY TIN " + Slots.NAME[turn].toUpperCase(java.util.Locale.ROOT));
             tell("Đang chuẩn bị");
             Net net = new Http();
             ai = new Ai(net, Prefs.keys(this));
             if (trial) Trace.add("Đây là lần chạy thử, không lưu tin");
-            org.json.JSONObject day = new Maker(net, ai, Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis());
-            if (!trial) Days.save(this, day);
+            org.json.JSONObject fresh = new Maker(net, ai, Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis(), Days.load(this, today));
+            if (!trial) Days.append(this, fresh, turn);
         } catch (IOException | JSONException | RuntimeException e) {
             error = say(e);
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
         }
         Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + (ai == null ? 0 : ai.tokens()) + " token");
-        if (trial) { tell(""); return; }
+        if (trial) { tell(""); doing = ""; return; }
         android.content.SharedPreferences s = Prefs.of(this);
-        int tries = today.equals(s.getString("tryDay", "")) ? s.getInt("tries", 0) + 1 : 1;
-        s.edit().putString("error", error).putString("tryDay", today).putInt("tries", tries).apply();
+        int tries = tryKey(turn).equals(s.getString("tryDay", "")) ? s.getInt("tries", 0) + 1 : 1;
+        s.edit().putString("error", error).putString("tryDay", tryKey(turn)).putInt("tries", tries).apply();
         if (error.isEmpty()) plan(this);
-        else if (tries < TRIES && Prefs.ready(this)) alarm(this, System.currentTimeMillis() + RETRY); // khi báo thức này kêu, Wake đặt lại lịch hằng ngày
-        else plan0(this);
+        // Khi báo thức này kêu, Wake đặt lại lịch bình thường
+        else alarm(this, tries < TRIES && Prefs.ready(this) ? Math.min(System.currentTimeMillis() + RETRY, nextAt(this)) : nextAt(this));
         Widget.refresh(this);
         tell("");
-    }
-    /** Hết lượt thử trong ngày: chỉ đặt lịch cho ngày mai. */
-    private static void plan0(Context c) {
-        alarm(c, LocalDate.now().plusDays(1).atTime(Prefs.minute(c) / 60, Prefs.minute(c) % 60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
     }
 }

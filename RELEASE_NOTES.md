@@ -1,1 +1,2 @@
-- Mỗi mảng một màu nền: danh sách tin chia thành 4 khối màu, trang đọc tin đổi màu theo mảng, widget cũng chia khối cùng màu.
+- Cập nhật 3 lần mỗi ngày: 7:00, 12:00 và 17:00, đổi giờ được trong Cài đặt. Mỗi lần thêm 12 tin mới, tin lần trước vẫn giữ.
+- Danh sách tin có 3 ngăn Sáng, Trưa, Chiều. Widget hiện lượt mới nhất.

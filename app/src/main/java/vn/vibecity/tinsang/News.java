@@ -49,7 +49,7 @@ final class News {
     static String norm(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim(); }
 
     /** Xen kẽ các báo để không báo nào lấn át; riêng bóng đá đưa tin Man United lên đầu. */
-    static List<Candidate> pick(Topic t, List<List<Text.Item>> feeds, Set<String> seen, long now, int max) {
+    static List<Candidate> pick(Topic t, List<List<Text.Item>> feeds, Set<String> seen, long now, long since, int max) {
         List<Candidate> all = new ArrayList<>();
         Set<String> titles = new HashSet<>(), urls = new HashSet<>(seen);
         for (int row = 0, left = 1; left > 0; row++) {
@@ -58,7 +58,7 @@ final class News {
                 if (row >= feeds.get(f).size()) continue;
                 left++;
                 Text.Item i = feeds.get(f).get(row);
-                if (i.time > 0 && now - i.time > t.hours * 3600000L) continue;
+                if (i.time > 0 && (now - i.time > t.hours * 3600000L || i.time < since)) continue;
                 String url = i.link.replaceAll("[?#].*$", "");
                 if (urls.contains(url) || !titles.add(norm(i.title))) continue;
                 urls.add(url);

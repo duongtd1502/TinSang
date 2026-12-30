@@ -19,7 +19,12 @@ import javax.crypto.spec.GCMParameterSpec;
 final class Prefs {
     private static final String ALIAS = "tinsang-api";
     static SharedPreferences of(Context c) { return c.getSharedPreferences("app", Context.MODE_PRIVATE); }
-    static int minute(Context c) { return of(c).getInt("minute", 7 * 60); }
+    static int[] slots(Context c) {
+        int[] m = new int[Slots.DEFAULT.length];
+        for (int i = 0; i < m.length; i++) m[i] = of(c).getInt(i == 0 ? "minute" : "minute" + i, Slots.DEFAULT[i]);
+        for (int i = 1; i < m.length; i++) if (m[i] <= m[i - 1]) return Slots.DEFAULT.clone();
+        return m;
+    }
     static String about(Context c) { return of(c).getString("about", ""); }
     static String main(Context c) { return of(c).getString("main", Ai.GEMINI); }
 

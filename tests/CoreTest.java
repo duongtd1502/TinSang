@@ -96,7 +96,7 @@ public class CoreTest {
         Fake say(String who, int code, String body) { script.computeIfAbsent(who, k -> new ArrayDeque<>()).add(new Reply(code, body)); return this; }
     }
     static Map<String, String> keys(String... order) { Map<String, String> m = new LinkedHashMap<>(); for (String o : order) m.put(o, "khoa-" + o); return m; }
-    static JSONObject make(Fake f, Set<String> seen, String... order) throws Exception { return new Maker(f, new Ai(f, keys(order)), s -> { }).make("2026-12-30", "kỹ sư", seen, NOW); }
+    static JSONObject make(Fake f, Set<String> seen, String... order) throws Exception { return new Maker(f, new Ai(f, keys(order)), s -> { }).make("2026-12-30", "kỹ sư", seen, NOW, null); }
 
     static void whole() throws Exception {
         for (String who : Ai.ALL) {
@@ -161,6 +161,30 @@ public class CoreTest {
             eq(Instant.parse("2026-12-28T09:15:00+07:00").toEpochMilli(), Text.published(s), "giờ trong trang: " + s);
         eq(0L, Text.published("<html>"), "trang không ghi giờ");
     }
+    static void slots() throws Exception {
+        int[] at = Slots.DEFAULT;
+        int[][] c = {{0, -1}, {419, -1}, {420, 0}, {719, 0}, {720, 1}, {1019, 1}, {1020, 2}, {1439, 2}};
+        for (int[] x : c) eq(x[1], Slots.current(at, x[0]), "lượt lúc phút " + x[0]);
+        java.time.LocalDateTime d = java.time.LocalDateTime.of(2026, 12, 31, 7, 0);
+        eq("2026-12-31T07:00", Slots.next(at, d.minusSeconds(1)).toString(), "trước 7 giờ"); eq("2026-12-31T12:00", Slots.next(at, d).toString(), "đúng 7 giờ"); eq("2026-12-31T17:00", Slots.next(at, d.withHour(12)).toString(), "đúng 12 giờ"); eq("2027-01-01T07:00", Slots.next(at, d.withHour(17)).toString(), "sau lượt chiều");
+        // Tờ làm từ bản cũ, đã đọc một tin, rồi thêm lượt trưa
+        JSONObject day = make(new Fake(), new HashSet<>(), "gemini");
+        ok(!day.has("turns"), "bản cũ không ghi lượt"); day.getJSONArray("items").getJSONObject(0).put("read", true);
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < 12; i++) seen.add(day.getJSONArray("items").getJSONObject(i).getString("url"));
+        Fake f = new Fake();
+        JSONObject noon = new Maker(f, new Ai(f, keys("claude")), s -> { }).make("2026-12-30", "", seen, NOW + 5 * 3600000L, day);
+        ok(f.prompts.get(0).contains("Đã đưa hôm nay") && f.prompts.get(0).contains("Tựa vn3"), "nhắc AI không chọn lại");
+        JSONObject both = Slots.merge(day, noon, 1);
+        eq(24, both.getJSONArray("items").length(), "thêm chứ không ghi đè"); eq(12, Slots.items(both, 0).length(), "lượt sáng còn nguyên"); eq(12, Slots.items(both, 1).length(), "lượt trưa"); eq(1, Slots.last(both), "lượt mới nhất");
+        ok(both.getJSONArray("items").getJSONObject(0).getBoolean("read"), "giữ dấu đã đọc"); eq(2, both.getJSONArray("turns").length(), "ghi hai lượt"); eq("Gemini", both.getJSONArray("turns").getJSONObject(0).getString("ai"), "AI lượt sáng"); eq("Claude", both.getJSONArray("turns").getJSONObject(1).getString("ai"), "AI lượt trưa");
+        Set<String> ids = new HashSet<>(), urls = new HashSet<>();
+        for (int i = 0; i < 24; i++) { JSONObject x = both.getJSONArray("items").getJSONObject(i); ids.add(x.getString("id")); urls.add(x.getString("url")); ok(x.getString("id").matches("[a-z]{2}\\d{1,3}"), "mã tin"); }
+        eq(24, ids.size(), "mã không trùng"); eq(24, urls.size(), "tin không trùng");
+        ok(Slots.has(both, 1) && !Slots.has(both, 2) && !Slots.has(null, 0), "có lượt nào");
+        JSONObject first = Slots.merge(null, make(new Fake(), new HashSet<>(), "gemini"), 2);
+        eq(2, Slots.last(first), "bỏ lỡ sáng và trưa"); eq(1, first.getJSONArray("turns").length(), "chỉ lượt chiều");
+    }
     static void trace() throws Exception {
         List<String> l = Collections.synchronizedList(new ArrayList<>());
         Trace.sink = l::add;
@@ -171,5 +195,5 @@ public class CoreTest {
         ok(!all.contains("sk-abc") && !all.contains("AIza") && !all.contains("khoa-"), "nhật ký không lộ khóa");
         for (String s : l) ok(!s.contains("\n") && s.length() < 600, "mỗi việc một dòng");
     }
-    public static void main(String[] a) throws Exception { text(); whole(); fallback(); past(); trace(); System.out.println("Phần lõi: đạt"); }
+    public static void main(String[] a) throws Exception { text(); whole(); fallback(); past(); slots(); trace(); System.out.println("Phần lõi: đạt"); }
 }
