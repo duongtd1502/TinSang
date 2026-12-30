@@ -176,6 +176,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public String logs() { return Logs.read(MainActivity.this); }
+        @JavascriptInterface public void trial() { Prefs.of(MainActivity.this).edit().putBoolean("trial", true).apply(); Fetch.now(MainActivity.this); }
         @JavascriptInterface public void clearLogs() { Logs.clear(MainActivity.this); }
         @JavascriptInterface public void log(String s) { Trace.add("Giao diện: " + Text.clip(s, 400)); }
         private String report(String note) { return "Góp ý cho app Tin Sáng " + BuildConfig.VERSION_NAME + ":\n" + (note.trim().isEmpty() ? "(không ghi)" : note.trim()) + "\n\nNhật ký:\n" + Logs.read(MainActivity.this); }

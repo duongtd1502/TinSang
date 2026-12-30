@@ -76,7 +76,10 @@ public class Fetch extends JobService {
     }
     private void work() {
         String today = Days.today(), error = "";
-        if (Days.has(this, today)) return;
+        // Chạy thử: đi đủ các bước để đo giờ nhưng không ghi đè tờ đã có
+        boolean trial = Days.has(this, today) && Prefs.of(this).getBoolean("trial", false);
+        Prefs.of(this).edit().remove("trial").apply();
+        if (Days.has(this, today) && !trial) return;
         long from = System.nanoTime();
         Ai ai = null;
         try {
@@ -86,12 +89,15 @@ public class Fetch extends JobService {
             Trace.add("Android cho chạy sau " + (began - Prefs.of(this).getLong("asked", began)) / 1000 + "s kể từ lúc yêu cầu");
             Net net = new Http();
             ai = new Ai(net, Prefs.keys(this));
-            Days.save(this, new Maker(net, ai, Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis()));
+            if (trial) Trace.add("Đây là lần chạy thử, không lưu tin");
+            org.json.JSONObject day = new Maker(net, ai, Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis());
+            if (!trial) Days.save(this, day);
         } catch (IOException | JSONException | RuntimeException e) {
             error = Thread.currentThread().isInterrupted() ? "Máy đã tạm dừng việc lấy tin. App sẽ thử lại." : e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Có lỗi khi làm tờ tin (" + e.getClass().getSimpleName() + ").";
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
         }
         Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + (ai == null ? 0 : ai.tokens()) + " token");
+        if (trial) { tell(""); return; }
         android.content.SharedPreferences s = Prefs.of(this);
         int tries = today.equals(s.getString("tryDay", "")) ? s.getInt("tries", 0) + 1 : 1;
         s.edit().putString("error", error).putString("tryDay", today).putInt("tries", tries).apply();

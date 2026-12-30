@@ -137,6 +137,8 @@ const SCREENS = {
         h('label', { for: 'fb', style: 'margin-top:0' }, 'Bạn thấy gì chưa ổn?'), h('textarea', { id: 'fb', maxLength: 2000, value: feedback, placeholder: 'Ví dụ: tin Thế giới số 2 tóm tắt sai', oninput: e => { feedback = e.target.value; } }),
         h('p', { class: 'soft', style: 'margin-top:6px' }, 'Nhật ký có tên máy, đường dẫn bài báo và lỗi; không có khóa API. Chỉ gửi đi khi bạn bấm.'),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => N.copyLogs(feedback) }, 'Chép'), h('button', { class: 'btn', disabled: !text, onclick: () => { N.clearLogs(); go('log'); } }, 'Xóa nhật ký')),
+        h('button', { class: 'btn w', disabled: !!state.step || !state.ready, onclick: () => { N.trial(); toast('Đang chờ Android cho chạy'); } }, state.step ? 'Đang chạy: ' + state.step : 'Chạy thử để đo tốc độ'),
+        h('p', { class: 'soft', style: 'margin-top:6px' }, 'Tốn khoảng 3 lượt gọi AI. Tờ hôm nay nếu đã có thì giữ nguyên.'),
         h('pre', { class: 'log' }, text || 'Chưa có gì. Hãy lấy tin một lần rồi quay lại đây.'))),
       h('div', { class: 'foot' }, h('button', { class: 'big', onclick: () => N.shareLogs(feedback) }, 'Gửi góp ý kèm nhật ký')));
   },
@@ -180,6 +182,7 @@ window.nat = (event, data) => {
     const now = days.length ? days[days.length - 1].date : '';
     if (now !== was) { if (screen.name === 'today' && (!screen.date || screen.date === was)) return go('today'); }
     if (screen.name === 'today') draw(true);
+    else if (screen.name === 'log') drawSettings();
   } else if (event === 'target') {
     reload(); day = null;
     const [date, id] = data.path.split('/'), d = days.some(x => x.date === date) && openDay(date);
