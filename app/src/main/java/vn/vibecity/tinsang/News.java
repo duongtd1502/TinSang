@@ -16,7 +16,7 @@ final class News {
         /** @param archive mã chuyên mục của VnExpress, để lấy tin ngày cũ */
         Topic(String id, String name, int hours, int archive, Feed... feeds) { this.archive = archive; this.id = id; this.name = name; this.hours = hours; this.feeds = feeds; }
     }
-    static final class Candidate { String id, topic, title, desc, url, source, body = ""; long time; boolean united; }
+    static final class Candidate { String id, topic, title, desc, url, source, body = ""; long time; boolean united, guess; }
 
     /** Muốn thêm hay bớt nguồn thì sửa ở đây. */
     static final Topic[] TOPICS = {
@@ -46,10 +46,21 @@ final class News {
         return "https://vnexpress.net/category/day/cateid/" + t.archive + "/fromdate/" + from + "/todate/" + (from + 86399) + "/allcate/" + t.archive;
     }
 
+    /** Danh sách bài của Tuổi Trẻ và Thanh Niên, mỗi file gồm 5 ngày. */
+    static String sitemapUrl(boolean tuoiTre, java.time.LocalDate d) {
+        int a = Math.min(26, (d.getDayOfMonth() - 1) / 5 * 5 + 1), b = a == 26 ? d.lengthOfMonth() : a + 4;
+        return (tuoiTre ? "https://tuoitre.vn/StaticSitemaps" : "https://thanhnien.vn/sitemaps") + "/sitemaps-" + d.getYear() + "-" + d.getMonthValue() + "-" + a + "-" + b + ".xml";
+    }
+
     static String norm(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim(); }
 
     /** Xen kẽ các báo để không báo nào lấn át; riêng bóng đá đưa tin Man United lên đầu. */
     static List<Candidate> pick(Topic t, List<List<Text.Item>> feeds, Set<String> seen, long now, long since, int max) {
+        List<String> names = new ArrayList<>();
+        for (Feed f : t.feeds) names.add(f.source);
+        return pick(t, feeds, names, seen, now, since, max);
+    }
+    static List<Candidate> pick(Topic t, List<List<Text.Item>> feeds, List<String> names, Set<String> seen, long now, long since, int max) {
         List<Candidate> all = new ArrayList<>();
         Set<String> titles = new HashSet<>(), urls = new HashSet<>(seen);
         for (int row = 0, left = 1; left > 0; row++) {
@@ -63,7 +74,7 @@ final class News {
                 if (urls.contains(url) || !titles.add(norm(i.title))) continue;
                 urls.add(url);
                 Candidate c = new Candidate();
-                c.topic = t.id; c.title = i.title; c.desc = i.desc; c.url = url; c.source = t.feeds[f].source; c.time = i.time;
+                c.topic = t.id; c.title = i.title; c.desc = i.desc; c.url = url; c.source = names.get(f); c.time = i.time;
                 c.united = t.id.equals("bd") && UNITED.matcher(i.title + " " + i.desc).find();
                 all.add(c);
             }

@@ -39,7 +39,7 @@ public class CoreTest {
     static class Fake implements Net {
         final Map<String, Deque<Reply>> script = new HashMap<>();
         final List<String> calls = new ArrayList<>(); final List<String> prompts = new ArrayList<>();
-        boolean unitedOnly = false, noArticles = false, noFeeds = false; int paused = 0;
+        boolean unitedOnly = false, noArticles = false, noFeeds = false, noArchive = false, maps = false, home = false; int paused = 0;
         public String get(String url, int max) throws IOException {
             if (url.contains(".rss") || url.endsWith("/feed/")) {
                 if (noFeeds || url.contains("techcrunch")) throw new IOException("HTTP 503");
@@ -51,6 +51,14 @@ public class CoreTest {
                 }
                 return s.append("<item><title>").append(host).append(" tin cũ</title><link>https://bao.vn/cu").append(host).append("</link><pubDate>Wed, 02 Dec 2026 01:00:00 +0700</pubDate></item></rss>").toString();
             }
+            if (url.contains("itemaps/sitemaps-")) {
+                if (!maps) throw new IOException("HTTP 404");
+                ok(url.equals("https://tuoitre.vn/StaticSitemaps/sitemaps-2026-12-26-31.xml") || url.equals("https://thanhnien.vn/sitemaps/sitemaps-2026-12-26-31.xml"), "địa chỉ danh sách bài: " + url);
+                StringBuilder s = new StringBuilder("\uFEFF<urlset>");
+                for (int i = 10; i < 40; i++) s.append("<url><loc>").append(url.contains("tuoitre") ? "https://tuoitre.vn/" : "https://thanhnien.vn/").append("tin-khong-dau-so-").append(i).append(url.contains("tuoitre") ? "-100" : "-185").append(i % 2 == 0 ? "261228" : "261229").append("1012").append(i).append("123.htm</loc><lastmod>2026-12-30T01:00:00+07:00</lastmod></url>");
+                return s.append("</urlset>").toString();
+            }
+            if (url.contains("/category/day/") && (noArchive || home)) return home ? "<h3 class=\"title-news\"><a href=\"/a-111.html\">Tin hôm nay</a></h3>" : "<html><title>VnExpress</title></html>";
             if (url.contains("/category/day/")) {
                 if (noFeeds) throw new IOException("HTTP 503");
                 ok(url.matches("https://vnexpress\\.net/category/day/cateid/(\\d+)/fromdate/1798390800/todate/1798477199/allcate/\\1"), "địa chỉ ngày cũ: " + url);
@@ -61,6 +69,7 @@ public class CoreTest {
             }
             ok(!url.contains("utm"), "đường dẫn sạch");
             if (noArticles) throw new IOException("HTTP 404");
+            if (url.contains("tin-khong-dau")) return "<meta property=\"og:title\" content=\"Tựa có dấu &amp; đủ\"><meta property=\"og:description\" content=\"Mô tả có dấu\"><div class=\"detail-content\">" + "<p>Một đoạn văn đủ dài để tính là nội dung thật của bài báo này.</p><p>Đoạn khác cũng đủ dài, nói tiếp về sự việc đang được nhắc tới ở trên.</p>".repeat(1) + "<p>" + "Nội dung chi tiết của bài. ".repeat(20) + "</p></div>";
             StringBuilder s = new StringBuilder(url.startsWith("https://vnexpress.net/bai-") ? "<meta name=\"pubdate\" content=\"2026-12-" + (url.contains("/bai-0-") ? "30" : "28") + "T09:15:00+07:00\"><article>" : "<article>");
             for (int i = 0; i < 12; i++) s.append("<p>Đoạn ").append(i).append(" của bài ").append(url).append(" có nội dung đủ dài.</p>");
             return s.append("</article>").toString();
@@ -75,7 +84,8 @@ public class CoreTest {
             synchronized (this) { prompts.add(prompt); }
             if (who.equals("gemini")) eq("low", b.getJSONObject("generationConfig").getJSONObject("thinkingConfig").getString("thinkingLevel"), "Gemini nghĩ ít");
             String out;
-            if (prompt.startsWith("Bạn là biên tập")) out = "{\"vn\":[\"vn3\",\"vn3\",\"vn999\",\"vn1\"],\"tg\":[\"tg2\"],\"cn\":\"hỏng\",\"bd\":[\"bd10\",\"bd11\",\"bd12\",\"bd13\"]}";
+            if (prompt.startsWith("Dưới đây là tiêu đề")) out = "{\"vn\":[\"s1\",\"s2\",\"s3\",\"s4\"],\"tg\":[\"s5\",\"s6\",\"s7\"],\"cn\":[\"s8\",\"s9\",\"s10\",\"s1\"],\"bd\":[\"s11\",\"s12\",\"s13\"]}";
+            else if (prompt.startsWith("Bạn là biên tập")) out = "{\"vn\":[\"vn3\",\"vn3\",\"vn999\",\"vn1\"],\"tg\":[\"tg2\"],\"cn\":\"hỏng\",\"bd\":[\"bd10\",\"bd11\",\"bd12\",\"bd13\"]}";
             else {
                 JSONArray a = new JSONArray();
                 for (String line : prompt.split("\n")) if (line.startsWith("=== id: ")) {
@@ -155,6 +165,21 @@ public class CoreTest {
             ok(!o.getString("url").contains("/bai-0-"), "bỏ bài khác ngày"); ok(!seen.contains(o.getString("url")), "không lặp tin");
             eq("VnExpress", o.getString("source"), "nguồn"); eq(Instant.parse("2026-12-28T09:15:00+07:00").toEpochMilli(), o.getLong("time"), "giờ đăng"); ok(o.getBoolean("full"), "đọc đủ bài");
         }
+        // Trang ngày hỏng, RSS còn giữ tin của ngày đó
+        for (int k = 0; k < 2; k++) {
+            Fake r = new Fake(); r.noArchive = k == 0; r.home = k == 1;
+            JSONObject y = new Maker(r, new Ai(r, keys("gemini")), s -> { }).past(java.time.LocalDate.of(2026, 12, 30), "", new HashSet<>(), NOW);
+            eq(12, y.getJSONArray("items").length(), "lấy bù từ RSS"); eq(3, r.calls.size(), "đủ tin thì không gọi thêm AI");
+        }
+        // Trang ngày và RSS đều hỏng, còn danh sách bài của Tuổi Trẻ, Thanh Niên
+        Fake g = new Fake(); g.noFeeds = true; g.maps = true;
+        JSONArray z = new Maker(g, new Ai(g, keys("gemini")), s -> { }).past(d, "", new HashSet<>(), NOW).getJSONArray("items");
+        eq(12, z.length(), "lấy bù từ danh sách bài"); eq(4, g.calls.size(), "thêm một lượt AI để chia mảng");
+        Set<String> zu = new HashSet<>();
+        for (int i = 0; i < 12; i++) { JSONObject o = z.getJSONObject(i); zu.add(o.getString("url")); ok(o.getString("url").contains("261228"), "đúng ngày"); ok(o.getBoolean("full") || o.getString("id").equals("vn1"), "đọc được bài"); }
+        eq(12, zu.size(), "không trùng"); ok(g.prompts.get(2).contains("Tựa có dấu & đủ") && g.prompts.get(2).contains("Mô tả có dấu"), "lấy tiêu đề có dấu từ bài gốc");
+        for (Object[] q : new Object[][]{{1, "1-5"}, {5, "1-5"}, {6, "6-10"}, {25, "21-25"}, {26, "26-31"}, {31, "26-31"}}) ok(News.sitemapUrl(true, java.time.LocalDate.of(2026, 12, (int) q[0])).endsWith("2026-12-" + q[1] + ".xml"), "file ngày " + q[0]);
+        ok(News.sitemapUrl(false, java.time.LocalDate.of(2026, 2, 27)).endsWith("2026-2-26-28.xml"), "tháng 2");
         Fake f = new Fake(); f.noFeeds = true;
         try { new Maker(f, new Ai(f, keys("gemini")), s -> { }).past(d, "", seen, NOW); ok(false, "phải báo"); } catch (IOException e) { ok(e.getMessage().contains("ngày này"), "lời báo ngày cũ"); }
         for (String s : new String[]{"\"datePublished\": \"2026-12-28T09:15:00+0700\"", "<meta itemprop=\"datePublished\" content=\"2026-12-28T09:15:00+07:00\"", "<meta property=\"article:published_time\" content=\"2026-12-28T09:15+07:00\""})

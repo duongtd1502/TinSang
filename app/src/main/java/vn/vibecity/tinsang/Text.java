@@ -139,24 +139,56 @@ final class Text {
         }
         return out;
     }
-    /** Trang tin theo ngày của VnExpress. */
+    private static final Pattern HEAD = Pattern.compile("title[-_]news");
+    /** Trang tin theo ngày của VnExpress: mỗi bài bắt đầu ở một tiêu đề, phần mô tả nằm trước tiêu đề kế tiếp. */
     static List<Item> archive(String html) {
         List<Item> out = new ArrayList<>();
-        for (String x : inner(drop(html, "script"), "article")) {
-            int at = x.indexOf("title-news");
-            int a = at < 0 ? -1 : open(x, "a", at);
+        html = drop(drop(html, "script"), "style");
+        List<Integer> at = new ArrayList<>();
+        for (Matcher m = HEAD.matcher(html); m.find(); ) at.add(m.start());
+        for (int n = 0; n < at.size(); n++) {
+            String x = html.substring(at.get(n), n + 1 < at.size() ? at.get(n + 1) : Math.min(html.length(), at.get(n) + 4000));
+            int a = open(x, "a", 0);
             if (a < 0) continue;
             String link = attr(x.substring(a, Math.max(a, x.indexOf('>', a))), "href").replaceAll("[?#].*$", "");
             if (link.startsWith("/")) link = "https://vnexpress.net" + link;
             if (!link.matches("https://vnexpress\\.net/[^/]+-\\d+\\.html")) continue;
             Item i = new Item();
             i.link = link;
-            List<String> t = inner(x.substring(at), "a");
+            List<String> t = inner(x, "a");
             i.title = t.isEmpty() ? "" : plain(t.get(0));
             for (String p : inner(x, "p")) if (plain(p).length() > i.desc.length()) i.desc = clip(plain(p), 500);
             if (!i.title.isEmpty()) out.add(i);
         }
         return out;
+    }
+    private static final Pattern STAMP = Pattern.compile("/([a-z0-9-]+)-\\d*?(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})\\d{5}\\.htm$");
+    /** Danh sách bài của Tuổi Trẻ, Thanh Niên. Không có tiêu đề, nhưng địa chỉ bài chứa tiêu đề không dấu và giờ đăng. */
+    static List<Item> sitemap(String xml, java.time.LocalDate day) {
+        List<Item> out = new ArrayList<>();
+        for (String loc : inner(xml, "loc")) {
+            String u = cdata(loc).trim();
+            Matcher m = STAMP.matcher(u);
+            if (!u.startsWith("https://") || !m.find()) continue;
+            try {
+                LocalDateTime t = LocalDateTime.of(2000 + Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)), Integer.parseInt(m.group(5)), Integer.parseInt(m.group(6)));
+                if (!t.toLocalDate().equals(day)) continue;
+                Item i = new Item();
+                i.link = u; i.title = m.group(1).replace('-', ' '); i.time = t.atZone(VN).toInstant().toEpochMilli();
+                out.add(i);
+            } catch (DateTimeException e) { continue; }
+        }
+        return out;
+    }
+    /** Giá trị thẻ meta, ví dụ og:title. */
+    static String meta(String html, String name) {
+        for (int i = open(html, "meta", 0); i >= 0; i = open(html, "meta", i + 1)) {
+            int e = html.indexOf('>', i);
+            if (e < 0) break;
+            String t = html.substring(i, e);
+            if (attr(t, "property").equals(name) || attr(t, "name").equals(name)) return plain(attr(t, "content"));
+        }
+        return "";
     }
     private static final Pattern PUBLISHED = Pattern.compile("(?:datePublished|pubdate|article:published_time)[\"'][^>]{0,60}?(20\\d\\d-\\d\\d-\\d\\d[T ]\\d\\d:\\d\\d(?::\\d\\d)?(?:Z|[+-]\\d\\d:?\\d\\d)?)");
     /** Giờ đăng ghi trong trang bài báo; 0 nếu không có. */

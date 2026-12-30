@@ -40,10 +40,17 @@ class Http implements Net {
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(10000);
-                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TinSang/1.0 (doc RSS ca nhan)");
+                // Trang lưu trữ có bản riêng cho điện thoại với cấu trúc khác, nên ở đó không xưng là Android
+                boolean old = u.contains("/category/day/") || u.contains("itemaps/sitemaps-");
+                c.setRequestProperty("User-Agent", old ? "TinSang/1.0 (+https://github.com/duongtd1502/TinSang; doc tin ca nhan)" : "Mozilla/5.0 (Linux; Android) TinSang/1.0 (doc RSS ca nhan)");
+                c.setRequestProperty("Accept-Language", "vi-VN,vi;q=0.9");
                 c.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, text/html, */*;q=0.5");
                 int n = c.getResponseCode();
-                if (n >= 300 && n < 400 && c.getHeaderField("Location") != null) { u = new URL(url, c.getHeaderField("Location")).toString(); continue; }
+                if (n >= 300 && n < 400 && c.getHeaderField("Location") != null) {
+                    u = new URL(url, c.getHeaderField("Location")).toString();
+                    if (old) Trace.add("Bị chuyển hướng (" + n + ") sang " + u);
+                    continue;
+                }
                 if (n != 200) throw new IOException("HTTP " + n);
                 byte[] b;
                 try (InputStream in = c.getInputStream()) { b = read(in, max, true, 15); }

@@ -1,2 +1,1 @@
-- Cập nhật 3 lần mỗi ngày: 7:00, 12:00 và 17:00, đổi giờ được trong Cài đặt. Mỗi lần thêm 12 tin mới, tin lần trước vẫn giữ.
-- Danh sách tin có 3 ngăn Sáng, Trưa, Chiều. Widget hiện lượt mới nhất.
+- Sửa lỗi không tải được tin ngày cũ: giờ lấy từ cả VnExpress, Tuổi Trẻ và Thanh Niên, báo này hỏng thì dùng báo khác.

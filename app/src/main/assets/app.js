@@ -152,7 +152,7 @@ const SCREENS = {
           })),
         d ? h('div', { class: 'mini' }, h('h2', {}, name), h('span', { class: 'soft' }, 'Đã đọc ' + readCount(d) + '/' + d.items.length + ' tin'),
           h('dl', {}, topics.map(t => { const i = d.items.find(q => q.topic === t.id); return i ? [h('dt', { style: hue(t.id) }, t.name), h('dd', {}, i.title)] : null; }).flat()))
-          : h('div', { class: 'mini' }, h('h2', {}, name), h('p', { class: 'soft' }, sel >= now ? 'Tờ hôm nay chưa có.' : 'Chưa có tờ tin ngày này. App có thể tải lại từ kho tin của VnExpress, tốn khoảng 3 lượt gọi AI.')),
+          : h('div', { class: 'mini' }, h('h2', {}, name), h('p', { class: 'soft' }, sel >= now ? 'Tờ hôm nay chưa có.' : 'Chưa có tờ tin ngày này. App có thể tải lại từ kho tin của VnExpress, Tuổi Trẻ và Thanh Niên, tốn khoảng 3–4 lượt gọi AI.')),
         mine && h('div', { class: 'note' }, h('span', { 'aria-live': 'polite' }, state.step + '…'), ' ', h('span', { id: 'clock' }, clock()), '\nCứ làm việc khác cũng được.'),
         failed && h('div', { class: 'note bad' }, state.pastError)),
       h('div', { class: 'foot' }, d ? h('button', { class: 'big', onclick: () => go('today', { date: sel }) }, 'Mở đủ ' + d.items.length + ' tin')
