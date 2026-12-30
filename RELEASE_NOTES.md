@@ -1,1 +1,1 @@
-- Widget mới: quyển lịch bloc nhỏ thay thanh đỏ, tin gom theo 4 mảng có màu riêng, chấm màu cho tin chưa đọc. Ô thấp (4x2, 4x3) đặt quyển lịch bên trái để nhường chỗ cho tin.
+- Tên các mảng trong app có màu riêng giống widget: Việt Nam đỏ, Thế giới xanh dương, Công nghệ tím, Bóng đá xanh lá.

@@ -40,6 +40,7 @@ const bar = (...k) => h('header', { class: 'bar' }, ...k);
 const pad = n => String(n).padStart(2, '0');
 const parts = d => d.split('-').map(Number);
 const week = d => { const [y, m, n] = parts(d); return WEEK[new Date(y, m - 1, n).getDay()]; };
+const hue = id => '--hue:var(--' + id + ')'; // màu của mảng, giống widget
 const nameOf = id => (topics.find(t => t.id === id) || { name: '' }).name;
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 let toastTimer;
@@ -98,7 +99,7 @@ const SCREENS = {
         isLast && status(),
         topics.map(t => {
           const list = d.items.filter(i => i.topic === t.id);
-          return list.length ? h('section', { class: 'group' }, h('h2', {}, t.name), list.map(i =>
+          return list.length ? h('section', { class: 'group', style: hue(t.id) }, h('h2', {}, t.name), list.map(i =>
             h('button', { class: 'item' + (i.read ? ' read' : ''), onclick: () => go('story', { date, id: i.id }) }, h('span', {}, i.title), i.read && svg(ICON.check, 'Đã đọc')))) : null;
         }),
         h('p', { class: 'soft', style: 'padding:16px 24px 8px' }, 'Tóm tắt bởi ' + d.ai + '.' + (d.broken && d.broken.length ? ' Hôm đó không lấy được: ' + d.broken.join('; ') + '.' : ''))),
@@ -113,8 +114,8 @@ const SCREENS = {
     const same = d.items.filter(q => q.topic === i.topic), rest = d.items.slice(at + 1).concat(d.items.slice(0, at)), next = rest.find(q => !q.read);
     const t = i.time ? new Date(i.time) : null, when = t ? ', ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + ' ngày ' + t.getDate() + '/' + (t.getMonth() + 1) : '';
     return h('div', { class: 'page' },
-      bar(icon(ICON.back, 'Về danh sách tin', () => go('today', { date: d.date })), h('span', { class: 't' }, nameOf(i.topic)), h('span', { style: 'padding-right:16px' }, 'Tin ' + (same.indexOf(i) + 1) + '/' + same.length)),
-      h('div', { class: 'body' }, h('article', { class: 'story' }, h('h1', {}, i.title),
+      bar(icon(ICON.back, 'Về danh sách tin', () => go('today', { date: d.date })), h('span', { class: 't' }, week(d.date) + ', ' + parts(d.date)[2] + ' tháng ' + parts(d.date)[1]), h('span', { style: 'padding-right:16px' }, 'Tin ' + (same.indexOf(i) + 1) + '/' + same.length)),
+      h('div', { class: 'body' }, h('article', { class: 'story', style: hue(i.topic) }, h('p', { class: 'topic' }, nameOf(i.topic)), h('h1', {}, i.title),
         h('section', {}, h('h2', {}, 'Chuyện gì?'), h('p', {}, i.what)),
         h('section', {}, h('h2', {}, 'Vì sao?'), h('p', {}, i.why)),
         h('section', { class: 'me' }, h('h2', {}, 'Ảnh hưởng gì tới mình?'), h('p', {}, i.impact), h('p', { class: 'soft', style: 'margin-top:4px' }, 'AI suy ra từ bài báo.')),
@@ -143,7 +144,7 @@ const SCREENS = {
             return h('button', { class: date === sel ? 'on' : '', disabled: !x, 'aria-pressed': String(date === sel), 'aria-label': 'Ngày ' + (k + 1) + (x ? ', đã đọc ' + x.read + ' trên ' + x.all + ' tin' : ', không có tin'), onclick: () => { screen.sel = date; screen.month = [y, m]; draw(true); } }, String(k + 1), mark);
           })),
         d && h('div', { class: 'mini' }, h('h2', {}, week(sel) + ', ' + parts(sel)[2] + ' tháng ' + parts(sel)[1]), h('span', { class: 'soft' }, 'Đã đọc ' + readCount(d) + '/' + d.items.length + ' tin'),
-          h('dl', {}, topics.map(t => { const i = d.items.find(q => q.topic === t.id); return i ? [h('dt', {}, t.name), h('dd', {}, i.title)] : null; }).flat()))),
+          h('dl', {}, topics.map(t => { const i = d.items.find(q => q.topic === t.id); return i ? [h('dt', { style: hue(t.id) }, t.name), h('dd', {}, i.title)] : null; }).flat()))),
       d && h('div', { class: 'foot' }, h('button', { class: 'big', onclick: () => go('today', { date: sel }) }, 'Mở đủ ' + d.items.length + ' tin')));
   },
   settings() {
