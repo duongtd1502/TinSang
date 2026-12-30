@@ -1,1 +1,1 @@
-- Cài đặt làm lại theo kiểu iOS: gọn thành 4 nhóm, mỗi AI có trang riêng để nhập khóa, thử khóa, xem hạn mức và chọn làm AI chính.
+- Cài đặt dùng đúng màu hệ thống của iOS, tươi và sáng hơn; góc bo, cỡ chữ và đường kẻ cũng theo iOS.

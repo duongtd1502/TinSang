@@ -11,7 +11,9 @@ const ICON = {
 // Trang tạo khóa API của từng hãng; mở bằng trình duyệt của máy
 const KEY_PAGE = { gemini: 'https://aistudio.google.com/apikey', claude: 'https://platform.claude.com/settings/keys', openai: 'https://platform.openai.com/api-keys' };
 const USE_PAGE = { gemini: 'https://aistudio.google.com/rate-limit', claude: 'https://platform.claude.com/usage', openai: 'https://platform.openai.com/usage' };
-const AI_COLOR = { gemini: '#0B5D43', claude: '#A85426', openai: '#4A5568' };
+/* Màu hệ thống của iOS: trên sáng, dưới đậm */
+const C = { blue: ['#1E9BFF', '#007AFF'], green: ['#4CD964', '#30C353'], orange: ['#FFA033', '#FF8A00'], red: ['#FF5A50', '#FF3126'], indigo: ['#7472F2', '#5856D6'], gray: ['#A3A3A8', '#87878C'] };
+const AI_COLOR = { gemini: C.blue, claude: C.orange, openai: C.green };
 const topics = JSON.parse(N.topics()), info = JSON.parse(N.info());
 let state = { step: '', error: '', ready: false }, days = [], day = null, screen = { name: 'today' }, tested = {}, update = null, feedback = '';
 window.addEventListener('error', e => N.log(e.message + ' dòng ' + e.lineno));
@@ -67,7 +69,7 @@ function status() {
 
 /* Mảnh ghép cho Cài đặt kiểu iOS */
 const LIGHT = ['settings', 'ai', 'about', 'sources', 'log'];
-const tile = (icon, color) => { const t = h('span', { class: 'tile' }, svg(ICON[icon])); t.style.background = color; return t; };
+const tile = (icon, color) => { const t = h('span', { class: 'tile' }, svg(ICON[icon])); t.style.background = 'linear-gradient(' + color + ')'; return t; };
 const row = r => h(r.tap ? 'button' : 'div', { class: 'cell', onclick: r.tap || null }, tile(r.icon, r.color), h('span', { class: 'in' }, h('span', { class: 'tx' }, r.text), r.value && h('span', { class: 'val' }, r.value), r.tap && svg(ICON.next)));
 const action = (text, tap, off) => h('button', { class: 'cell', disabled: !!off, onclick: tap }, h('span', { class: 'in act' }, text));
 const group = (title, cells, foot, bad) => h('section', { class: 'grp' }, title && h('h2', {}, title), h('div', { class: 'card' }, cells), foot && h('p', { class: bad ? 'bad' : '' }, foot));
@@ -151,16 +153,16 @@ const SCREENS = {
       group('AI tóm tắt', s.ai.map(p => row({ icon: 'star', color: AI_COLOR[p.id], text: p.name, value: !p.on ? 'Chưa có khóa' : p.id === s.main ? 'AI chính' : 'Dự phòng', tap: () => go('ai', { id: p.id }) })),
         'AI chính lỗi hoặc hết lượt thì app tự chuyển sang AI dự phòng.'),
       group('Tờ tin', [
-        h('label', { class: 'cell' }, tile('clock', '#C8322B'), h('span', { class: 'in' }, h('span', { class: 'tx' }, 'Giờ lấy tin'),
-          h('input', { id: 'time', type: 'time', value: time, onchange: e => { const [a, b] = e.target.value.split(':').map(Number); if (!isNaN(a + b)) { N.set('minute', String(a * 60 + b)); toast('Đã đổi giờ lấy tin'); } } }))),
-        row({ icon: 'person', color: '#2F6FB0', text: 'Vài dòng về bạn', value: s.about ? 'Đã ghi' : 'Chưa ghi', tap: () => go('about') }),
-        row({ icon: 'feed', color: '#B4590E', text: 'Nguồn tin', value: topics.length + ' mảng', tap: () => go('sources') }),
+        h('label', { class: 'cell' }, tile('clock', C.red), h('span', { class: 'in' }, h('span', { class: 'tx' }, 'Giờ lấy tin'),
+          h('input', { id: 'time', type: 'time', value: time, onchange: e => { const [a, b] = e.target.value.split(':').map(Number); if (!isNaN(a + b)) { N.set('minute', String(a * 60 + b)); toast('Đã đổi giờ lấy tin'); } } }), svg(ICON.next))),
+        row({ icon: 'person', color: C.blue, text: 'Vài dòng về bạn', value: s.about ? 'Đã ghi' : 'Chưa ghi', tap: () => go('about') }),
+        row({ icon: 'feed', color: C.orange, text: 'Nguồn tin', value: topics.length + ' mảng', tap: () => go('sources') }),
       ], 'Android có thể chạy trễ để tiết kiệm pin, nên đặt sớm hơn giờ bạn đọc khoảng một tiếng.'),
-      group('Màn hình chính', [row({ icon: 'grid', color: '#5B4BA8', text: 'Thêm widget', tap: () => N.pinWidget() })]),
+      group('Màn hình chính', [row({ icon: 'grid', color: C.indigo, text: 'Thêm widget', tap: () => N.pinWidget() })]),
       group('Hỗ trợ', [
-        row({ icon: 'page', color: '#4A5568', text: 'Nhật ký và góp ý', tap: () => go('log') }),
-        info.trial ? row({ icon: 'down', color: '#0B5D43', text: 'Bản thử, không tự cập nhật', value: info.version })
-          : row({ icon: 'down', color: '#0B5D43', text: found ? 'Tải và cài đặt bản ' + update.name : 'Kiểm tra cập nhật', value: found ? '' : info.version, tap: () => {
+        row({ icon: 'page', color: C.gray, text: 'Nhật ký và góp ý', tap: () => go('log') }),
+        info.trial ? row({ icon: 'down', color: C.green, text: 'Bản thử, không tự cập nhật', value: info.version })
+          : row({ icon: 'down', color: C.green, text: found ? 'Tải và cài đặt bản ' + update.name : 'Kiểm tra cập nhật', value: found ? '' : info.version, tap: () => {
             update = Object.assign({}, found ? update : {}, { message: found ? 'Đang tải…' : 'Đang kiểm tra…' }); drawSettings(); found ? N.downloadUpdate() : N.checkUpdate(true);
           } }),
       ], update && [update.message, found && update.notes].filter(Boolean).join('\n')));
