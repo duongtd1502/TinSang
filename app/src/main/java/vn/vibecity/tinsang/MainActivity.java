@@ -142,10 +142,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String day(String date) { JSONObject d = Days.load(MainActivity.this, date); return d == null ? "" : d.toString(); }
         @JavascriptInterface public String topics() {
             JSONArray a = new JSONArray();
-            for (News.Topic t : News.TOPICS) {
+            for (News.Topic t : News.ALL) {
                 JSONArray f = new JSONArray();
-                for (News.Feed x : t.feeds) f.put(x.source);
-                a.put(obj("id", t.id, "name", t.name, "feeds", f));
+                java.util.LinkedHashSet<String> once = new java.util.LinkedHashSet<>();
+                for (News.Feed x : t.feeds) once.add(x.source);
+                for (String x : once) f.put(x);
+                a.put(obj("id", t.id, "name", t.name, "tone", t.tone(), "old", t.feeds.length == 0, "feeds", f));
             }
             return a.toString();
         }
@@ -157,7 +159,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void bar(String kind) {
             boolean light = kind.equals("light"), green = kind.equals("green");
             int up = light ? R.color.group : green ? R.color.green : R.color.red, down = light ? R.color.group : green ? R.color.green : R.color.paper;
-            for (int t = 0; t < News.TOPICS.length; t++) if (News.TOPICS[t].id.equals(kind)) { up = Widget.COLOR[t]; down = Widget.TINT[t]; }
+            for (News.Topic t : News.ALL) if (t.id.equals(kind)) { up = Widget.COLOR[t.color]; down = Widget.TINT[t.color]; }
             int a = getColor(up), b = getColor(down);
             runOnUiThread(() -> { top.setBackgroundColor(a); bottom.setBackgroundColor(b); darkIcons(light, !green, a, b); });
         }

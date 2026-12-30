@@ -20,8 +20,9 @@ final class Slots {
     /** Tin làm từ bản cũ không ghi lượt, coi như lượt sáng. */
     static int of(JSONObject item) { return item.optInt("turn", 0); }
     static boolean has(JSONObject day, int turn) {
-        JSONArray a = day == null ? null : day.optJSONArray("items");
+        JSONArray a = day == null ? null : day.optJSONArray("items"), t = day == null ? null : day.optJSONArray("turns");
         for (int i = 0; a != null && i < a.length(); i++) if (of(a.optJSONObject(i)) == turn) return true;
+        for (int i = 0; t != null && i < t.length(); i++) if (t.optJSONObject(i).optInt("turn") == turn) return true; // lượt đã chạy nhưng không có tin hợp
         return false;
     }
     static int last(JSONObject day) {

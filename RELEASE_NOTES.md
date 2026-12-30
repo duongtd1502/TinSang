@@ -1,1 +1,1 @@
-- Đọc xong một tin rồi quay ra, danh sách đứng đúng chỗ vừa xem thay vì nhảy lên đầu trang.
+- Lọc tin theo 4 chủ đề: tài chính cá nhân, AI, chính sách ảnh hưởng tới bạn, bóng đá Việt Nam và Ngoại hạng Anh. Không có tin hợp thì để ít tin, không nhồi cho đủ.

@@ -39,7 +39,7 @@ public class CoreTest {
     static class Fake implements Net {
         final Map<String, Deque<Reply>> script = new HashMap<>();
         final List<String> calls = new ArrayList<>(); final List<String> prompts = new ArrayList<>();
-        boolean unitedOnly = false, noArticles = false, noFeeds = false, noArchive = false, maps = false, home = false; int paused = 0;
+        boolean unitedOnly = false, noArticles = false, noFeeds = false, noArchive = false, maps = false, home = false; String choice = null; int paused = 0;
         public String get(String url, int max) throws IOException {
             if (url.contains(".rss") || url.endsWith("/feed/")) {
                 if (noFeeds || url.contains("techcrunch")) throw new IOException("HTTP 503");
@@ -84,14 +84,14 @@ public class CoreTest {
             synchronized (this) { prompts.add(prompt); }
             if (who.equals("gemini")) eq("low", b.getJSONObject("generationConfig").getJSONObject("thinkingConfig").getString("thinkingLevel"), "Gemini nghĩ ít");
             String out;
-            if (prompt.startsWith("Dưới đây là tiêu đề")) out = "{\"vn\":[\"s1\",\"s2\",\"s3\",\"s4\"],\"tg\":[\"s5\",\"s6\",\"s7\"],\"cn\":[\"s8\",\"s9\",\"s10\",\"s1\"],\"bd\":[\"s11\",\"s12\",\"s13\"]}";
-            else if (prompt.startsWith("Bạn là biên tập")) out = "{\"vn\":[\"vn3\",\"vn3\",\"vn999\",\"vn1\"],\"tg\":[\"tg2\"],\"cn\":\"hỏng\",\"bd\":[\"bd10\",\"bd11\",\"bd12\",\"bd13\"]}";
+            if (prompt.startsWith("Dưới đây là tiêu đề")) out = "{\"tc\":[\"s1\",\"s2\",\"s3\",\"s4\"],\"ai\":[\"s5\",\"s6\",\"s7\"],\"cs\":[\"s8\",\"s9\",\"s10\",\"s1\"],\"bd\":[\"s11\",\"s12\",\"s13\"]}";
+            else if (prompt.startsWith("Bạn là biên tập")) out = choice != null ? choice : "{\"tc\":[\"tc3\",\"tc3\",\"tc999\",\"tc1\",\"tc2\",\"tc4\"],\"ai\":[\"ai2\",\"ai1\",\"ai3\",\"ai4\"],\"cs\":[\"cs4\",\"cs3\",\"cs2\",\"cs1\"],\"bd\":[\"bd10\",\"bd11\",\"bd12\",\"bd13\",\"bd2\",\"bd3\",\"bd4\",\"bd5\",\"bd1\"]}";
             else {
                 JSONArray a = new JSONArray();
                 for (String line : prompt.split("\n")) if (line.startsWith("=== id: ")) {
                     String id = line.substring(8).split(" ")[0];
-                    if (id.equals("vn1")) continue; // AI bỏ sót một bài
-                    a.put(new JSONObject().put("id", id).put("title", "Tựa " + id).put("short", "Gọn " + id).put("what", "Chuyện <b>" + id + "</b>").put("why", id.equals("vn3") ? JSONObject.NULL : "Vì " + id).put("impact", ""));
+                    if (id.equals("tc1")) continue; // AI bỏ sót một bài
+                    a.put(new JSONObject().put("id", id).put("title", "Tựa " + id).put("short", "Gọn " + id).put("what", "Chuyện <b>" + id + "</b>").put("why", id.equals("tc3") ? JSONObject.NULL : "Vì " + id).put("impact", ""));
                 }
                 out = "```json\n" + new JSONObject().put("items", a) + "\n```";
             }
@@ -116,10 +116,10 @@ public class CoreTest {
             eq(12, a.length(), "12 tin"); eq(3, f.calls.size(), "3 lượt gọi AI"); eq(Ai.name(who), d.getString("ai"), "tên AI");
             Map<String, Integer> n = new TreeMap<>(); Set<String> urls = new HashSet<>();
             for (int i = 0; i < a.length(); i++) { n.merge(a.getJSONObject(i).getString("topic"), 1, Integer::sum); urls.add(a.getJSONObject(i).getString("url")); ok(!a.getJSONObject(i).getString("title").contains("cũ"), "không có tin cũ"); }
-            eq("{bd=3, cn=3, tg=3, vn=3}", n.toString(), "chia đều"); eq(12, urls.size(), "không trùng");
+            eq("{ai=3, bd=3, cs=3, tc=3}", n.toString(), "chia đều"); eq(12, urls.size(), "không trùng");
             JSONObject x = a.getJSONObject(0), y = a.getJSONObject(1);
-            eq("vn3", x.getString("id"), "thứ tự AI chọn"); eq("Chuyện vn3", x.getString("what"), "bỏ thẻ"); eq("Gọn vn3", x.getString("short"), "tiêu đề ngắn"); eq("", y.getString("short"), "bài bị sót không có tiêu đề ngắn"); eq(Maker.UNKNOWN, x.getString("why"), "không bịa nguyên nhân"); eq("Không ảnh hưởng trực tiếp.", x.getString("impact"), "ảnh hưởng"); ok(x.getBoolean("full"), "đọc bài gốc");
-            eq("vn1", y.getString("id"), "bài bị sót vẫn còn"); ok(!y.getBoolean("full") && y.getString("what").startsWith("Mô tả"), "bài bị sót dùng mô tả");
+            eq("tc3", x.getString("id"), "thứ tự AI chọn"); eq("Chuyện tc3", x.getString("what"), "bỏ thẻ"); eq("Gọn tc3", x.getString("short"), "tiêu đề ngắn"); eq("", y.getString("short"), "bài bị sót không có tiêu đề ngắn"); eq(Maker.UNKNOWN, x.getString("why"), "không bịa nguyên nhân"); eq("Không ảnh hưởng trực tiếp.", x.getString("impact"), "ảnh hưởng"); ok(x.getBoolean("full"), "đọc bài gốc");
+            eq("tc1", y.getString("id"), "bài bị sót vẫn còn"); ok(!y.getBoolean("full") && y.getString("what").startsWith("Mô tả"), "bài bị sót dùng mô tả");
             boolean united = false;
             for (int i = 9; i < 12; i++) united |= Integer.parseInt(a.getJSONObject(i).getString("id").substring(2)) <= 3;
             ok(united, "phải có tin Man United");
@@ -138,13 +138,33 @@ public class CoreTest {
         f = new Fake(); f.noFeeds = true;
         try { make(f, new HashSet<>(), "gemini"); ok(false, "phải báo mất mạng"); } catch (IOException e) { ok(e.getMessage().contains("kết nối"), "lời báo"); }
     }
+    static void strict() throws Exception {
+        Fake f = new Fake(); f.choice = "{\"tc\":[\"tc2\"],\"ai\":[],\"cs\":[],\"bd\":[]}";
+        JSONArray a = make(f, new HashSet<>(), "gemini").getJSONArray("items");
+        eq(2, a.length(), "chỉ tin AI chọn, cộng một tin Man United"); eq("tc2", a.getJSONObject(0).getString("id"), "tin được chọn"); eq("bd1", a.getJSONObject(1).getString("id"), "tin Man United");
+        ok(f.prompts.get(0).contains("Người đọc: kỹ sư") && f.prompts.get(0).contains("Ngoại hạng Anh"), "AI biết người đọc và tiêu chí");
+        // Lượt trưa không có tin hợp: ghi nhận là đã chạy, không báo lỗi
+        JSONObject day = Slots.merge(null, make(new Fake(), new HashSet<>(), "gemini"), 0);
+        Map<String, List<News.Candidate>> pool = new LinkedHashMap<>(); for (News.Topic t : News.TOPICS) pool.put(t.id, new ArrayList<>());
+        JSONObject none = new JSONObject().put("date", "2026-12-30").put("made", NOW).put("ai", "Gemini").put("broken", new JSONArray()).put("items", new JSONArray());
+        JSONObject both = Slots.merge(day, none, 1);
+        ok(Slots.has(both, 1), "lượt trống vẫn tính là đã chạy"); eq(0, Slots.last(both), "widget vẫn hiện lượt có tin"); eq(12, both.getJSONArray("items").length(), "tin sáng còn nguyên");
+        try { Maker.rank(pool, new JSONObject("{\"x\":1}")); ok(false, "phải báo sai dạng"); } catch (IOException e) { ok(e.getMessage().contains("không đúng dạng"), "sai dạng"); }
+        // Từ khóa đưa tin hợp lên trước
+        News.Topic cs = null, ai = null; for (News.Topic t : News.TOPICS) { if (t.id.equals("cs")) cs = t; if (t.id.equals("ai")) ai = t; }
+        List<List<Text.Item>> feeds = new ArrayList<>();
+        for (News.Feed x : cs.feeds) feeds.add(new ArrayList<>());
+        for (String x : new String[]{"Hội nghị tổng kết cuối năm", "Khánh thành cầu mới", "Đề xuất tăng mức giảm trừ gia cảnh"}) { Text.Item i = new Text.Item(); i.title = x; i.link = "https://a.vn/" + x.hashCode() + ".html"; feeds.get(0).add(i); }
+        eq("Đề xuất tăng mức giảm trừ gia cảnh", News.pick(cs, feeds, new HashSet<>(), NOW, 0, 40).get(0).title, "chính sách lên đầu");
+        ok(ai.hot.matcher("Công cụ AI mới").find() && !ai.hot.matcher("Không biết ai đúng").find(), "phân biệt AI và ai");
+    }
     static void fallback() throws Exception {
         String quota = "{\"error\":{\"message\":\"Quota exceeded\"}}";
         Fake f = new Fake().say("gemini", 429, quota);
         eq("Claude", make(f, new HashSet<>(), "gemini", "claude", "openai").getString("ai"), "Gemini hết lượt thì sang Claude"); eq(0, f.paused, "không phải chờ");
         f = new Fake().say("gemini", 400, "{\"error\":{\"message\":\"API key not valid.\"}}").say("claude", 401, "{}");
         eq("ChatGPT", make(f, new HashSet<>(), "gemini", "claude", "openai").getString("ai"), "sai khóa thì sang hãng kế"); eq("[gemini, claude, openai]", f.calls.subList(0, 3).toString(), "sai khóa không thử model khác");
-        f = new Fake().say("gemini", 404, "{}").say("gemini", 200, Fake.wrap("gemini", "{\"vn\":[]}"));
+        f = new Fake().say("gemini", 404, "{}").say("gemini", 200, Fake.wrap("gemini", "{\"tc\":[]}"));
         new Ai(f, keys("gemini")).ask("x"); eq(2, f.calls.size(), "model cũ thì thử model kế");
         f = new Fake().say("gemini", 429, quota);
         try { new Ai(f, keys("gemini")).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().equals("Gemini: hết lượt gọi (429)"), e.getMessage()); }
@@ -176,7 +196,7 @@ public class CoreTest {
         JSONArray z = new Maker(g, new Ai(g, keys("gemini")), s -> { }).past(d, "", new HashSet<>(), NOW).getJSONArray("items");
         eq(12, z.length(), "lấy bù từ danh sách bài"); eq(4, g.calls.size(), "thêm một lượt AI để chia mảng");
         Set<String> zu = new HashSet<>();
-        for (int i = 0; i < 12; i++) { JSONObject o = z.getJSONObject(i); zu.add(o.getString("url")); ok(o.getString("url").contains("261228"), "đúng ngày"); ok(o.getBoolean("full") || o.getString("id").equals("vn1"), "đọc được bài"); }
+        for (int i = 0; i < 12; i++) { JSONObject o = z.getJSONObject(i); zu.add(o.getString("url")); ok(o.getString("url").contains("261228"), "đúng ngày"); ok(o.getBoolean("full") || o.getString("id").equals("tc1"), "đọc được bài"); }
         eq(12, zu.size(), "không trùng"); ok(g.prompts.get(2).contains("Tựa có dấu & đủ") && g.prompts.get(2).contains("Mô tả có dấu"), "lấy tiêu đề có dấu từ bài gốc");
         for (Object[] q : new Object[][]{{1, "1-5"}, {5, "1-5"}, {6, "6-10"}, {25, "21-25"}, {26, "26-31"}, {31, "26-31"}}) ok(News.sitemapUrl(true, java.time.LocalDate.of(2026, 12, (int) q[0])).endsWith("2026-12-" + q[1] + ".xml"), "file ngày " + q[0]);
         ok(News.sitemapUrl(false, java.time.LocalDate.of(2026, 2, 27)).endsWith("2026-2-26-28.xml"), "tháng 2");
@@ -199,7 +219,7 @@ public class CoreTest {
         for (int i = 0; i < 12; i++) seen.add(day.getJSONArray("items").getJSONObject(i).getString("url"));
         Fake f = new Fake();
         JSONObject noon = new Maker(f, new Ai(f, keys("claude")), s -> { }).make("2026-12-30", "", seen, NOW + 5 * 3600000L, day);
-        ok(f.prompts.get(0).contains("Đã đưa hôm nay") && f.prompts.get(0).contains("Tựa vn3"), "nhắc AI không chọn lại");
+        ok(f.prompts.get(0).contains("Đã đưa hôm nay") && f.prompts.get(0).contains("Tựa tc3"), "nhắc AI không chọn lại");
         JSONObject both = Slots.merge(day, noon, 1);
         eq(24, both.getJSONArray("items").length(), "thêm chứ không ghi đè"); eq(12, Slots.items(both, 0).length(), "lượt sáng còn nguyên"); eq(12, Slots.items(both, 1).length(), "lượt trưa"); eq(1, Slots.last(both), "lượt mới nhất");
         ok(both.getJSONArray("items").getJSONObject(0).getBoolean("read"), "giữ dấu đã đọc"); eq(2, both.getJSONArray("turns").length(), "ghi hai lượt"); eq("Gemini", both.getJSONArray("turns").getJSONObject(0).getString("ai"), "AI lượt sáng"); eq("Claude", both.getJSONArray("turns").getJSONObject(1).getString("ai"), "AI lượt trưa");
@@ -216,9 +236,9 @@ public class CoreTest {
         make(new Fake().say("gemini", 401, "{\"error\":{\"message\":\"Incorrect API key provided: sk-abc12***xyz AIzaSyD_1234567\"}}"), new HashSet<>(), "gemini", "claude");
         Trace.sink = null;
         String all = String.join("\n", l);
-        ok(all.contains("RSS VnExpress") && all.contains("AI claude-haiku-5-5: xong") && all.contains("Bài vn3"), "nhật ký đủ bước");
+        ok(all.contains("RSS VnExpress") && all.contains("AI claude-haiku-5-5: xong") && all.contains("Bài tc3"), "nhật ký đủ bước");
         ok(!all.contains("sk-abc") && !all.contains("AIza") && !all.contains("khoa-"), "nhật ký không lộ khóa");
         for (String s : l) ok(!s.contains("\n") && s.length() < 600, "mỗi việc một dòng");
     }
-    public static void main(String[] a) throws Exception { text(); whole(); fallback(); past(); slots(); trace(); System.out.println("Phần lõi: đạt"); }
+    public static void main(String[] a) throws Exception { text(); whole(); strict(); fallback(); past(); slots(); trace(); System.out.println("Phần lõi: đạt"); }
 }

@@ -41,7 +41,7 @@ const bar = (...k) => h('header', { class: 'bar' }, ...k);
 const pad = n => String(n).padStart(2, '0');
 const parts = d => d.split('-').map(Number);
 const week = d => { const [y, m, n] = parts(d); return WEEK[new Date(y, m - 1, n).getDay()]; };
-const hue = id => '--hue:var(--' + id + ');--soft-bg:var(--' + id + '-bg);--soft-line:var(--' + id + '-line)'; // màu của mảng, giống widget
+const hue = id => { const k = (topics.find(t => t.id === id) || { tone: 'vn' }).tone; return '--hue:var(--' + k + ');--soft-bg:var(--' + k + '-bg);--soft-line:var(--' + k + '-line)'; }; // màu của mảng, giống widget
 const nameOf = id => (topics.find(t => t.id === id) || { name: '' }).name;
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 let toastTimer;
@@ -112,7 +112,7 @@ const SCREENS = {
     shown = date + '#' + turn;
     const [y, m, n] = parts(date), unread = items.find(i => !i.read), want = isLast && state.ready && !state.step && (state.due || !isToday);
     const meta = (d.turns || []).find(t => t.turn === turn) || d, made = meta.made && isToday ? new Date(meta.made) : null, many = isToday || lastTurn(d) > 0;
-    const tab = (t, k) => { const has = turnItems(d, k).length, left = turnItems(d, k).filter(i => !i.read).length; return h('button', { class: k === turn ? 'on' : '', disabled: !has, 'aria-pressed': String(k === turn), onclick: () => go('today', { date: screen.date, turn: k }) }, t, h('small', {}, has ? (left ? 'còn ' + left : 'đã xong') : isToday && state.slots ? hhmm(state.slots[k]) : 'không có')); };
+    const tab = (t, k) => { const has = turnItems(d, k).length, left = turnItems(d, k).filter(i => !i.read).length; return h('button', { class: k === turn ? 'on' : '', disabled: !has, 'aria-pressed': String(k === turn), onclick: () => go('today', { date: screen.date, turn: k }) }, t, h('small', {}, has ? (left ? 'còn ' + left : 'đã xong') : (d.turns || []).some(t => t.turn === k) ? 'không có tin hợp' : isToday && state.slots ? hhmm(state.slots[k]) : 'không có')); };
     return h('div', { class: 'page' },
       bar(isLast ? null : icon(ICON.back, 'Về các ngày trước', () => go('calendar', { sel: date })), h('span', { class: 't' }, 'Tháng ' + m + ', ' + y), cal, gear),
       h('div', { class: 'body' },
@@ -186,10 +186,10 @@ const SCREENS = {
           const [a, b] = e.target.value.split(':').map(Number), v = a * 60 + b;
           if (isNaN(v) || (k > 0 && v <= s.slots[k - 1]) || (k < 2 && v >= s.slots[k + 1])) { toast('Giờ phải theo thứ tự sáng, trưa, chiều'); e.target.value = hhmm(s.slots[k]); return; }
           s.slots[k] = v; N.set(k ? 'minute' + k : 'minute', String(v)); toast('Đã đổi giờ cập nhật');
-        } }), svg(ICON.next)))), 'Mỗi lần thêm 12 tin mới, tin của lần trước vẫn giữ. Android có thể chạy trễ để tiết kiệm pin.'),
+        } }), svg(ICON.next)))), 'Mỗi lần thêm tối đa 12 tin mới đúng chủ đề, tin của lần trước vẫn giữ. Android có thể chạy trễ để tiết kiệm pin.'),
       group('Tờ tin', [
         row({ icon: 'person', color: C.blue, text: 'Vài dòng về bạn', value: s.about ? 'Đã ghi' : 'Chưa ghi', tap: () => go('about') }),
-        row({ icon: 'feed', color: C.orange, text: 'Nguồn tin', value: topics.length + ' mảng', tap: () => go('sources') }),
+        row({ icon: 'feed', color: C.orange, text: 'Nguồn tin', value: topics.filter(t => !t.old).length + ' chủ đề', tap: () => go('sources') }),
       ]),
       group('Màn hình chính', [row({ icon: 'grid', color: C.indigo, text: 'Thêm widget', tap: () => N.pinWidget() })]),
       group('Hỗ trợ', [
@@ -236,7 +236,7 @@ const SCREENS = {
   },
   sources() {
     return ios('Cài đặt', 'Về Cài đặt', () => go('settings'), 'Nguồn tin', false,
-      topics.map(t => group(t.name, t.feeds.map(f => h('div', { class: 'cell' }, h('span', { class: 'in' }, h('span', { class: 'tx' }, f)))))));
+      topics.filter(t => !t.old).map(t => group(t.name, t.feeds.map(f => h('div', { class: 'cell' }, h('span', { class: 'in' }, h('span', { class: 'tx' }, f)))))));
   },
   log() {
     const text = N.logs();

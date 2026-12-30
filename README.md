@@ -1,6 +1,6 @@
 # Tin Sáng
 
-App Android cá nhân: ba lần mỗi ngày (7:00, 12:00, 17:00) lấy tin từ RSS, mỗi lần chọn 12 tin mới (4 mảng, mỗi mảng 3), cho AI đọc bài gốc và tóm tắt theo ba câu hỏi: chuyện gì, vì sao, ảnh hưởng gì tới mình. Có widget và lịch xem lại các ngày trước.
+App Android cá nhân: ba lần mỗi ngày (7:00, 12:00, 17:00) lấy tin từ RSS, mỗi lần chọn tối đa 12 tin mới thuộc 4 chủ đề (tài chính cá nhân, AI, chính sách, bóng đá), cho AI đọc bài gốc và tóm tắt theo ba câu hỏi: chuyện gì, vì sao, ảnh hưởng gì tới mình. Có widget và lịch xem lại các ngày trước.
 
 - Khóa API nhập trong app, mã hóa bằng Android Keystore. Không có khóa nào trong repo này.
 - Nội dung tóm tắt chỉ để tự đọc, luôn ghi nguồn và dẫn về bài gốc.

@@ -59,7 +59,7 @@ public class Widget extends AppWidgetProvider {
         List<JSONObject> out = new ArrayList<>();
         for (int read = 0; read < 2; read++) for (int turn = 0, added = 1; added > 0; turn++) {
             added = 0;
-            for (News.Topic t : News.TOPICS) {
+            for (News.Topic t : News.ALL) {
                 int n = 0;
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject x = a.optJSONObject(i);
@@ -76,14 +76,14 @@ public class Widget extends AppWidgetProvider {
         boolean read = x.optBoolean("read");
         String shorter = x.optString("short");
         RemoteViews v = new RemoteViews(c.getPackageName(), tall ? R.layout.widget_row : R.layout.widget_row_side);
-        if (tall) v.setInt(R.id.row, "setBackgroundResource", TINT[topic]);
+        if (tall) v.setInt(R.id.row, "setBackgroundResource", TINT[News.ALL.get(topic).color]);
         else {
-            v.setInt(R.id.dot, "setColorFilter", c.getColor(COLOR[topic]));
+            v.setInt(R.id.dot, "setColorFilter", c.getColor(COLOR[News.ALL.get(topic).color]));
             v.setViewVisibility(R.id.dot, read ? View.INVISIBLE : View.VISIBLE);
         }
         v.setTextViewText(R.id.title, shorter.isEmpty() ? x.optString("title") : shorter);
         v.setTextColor(R.id.title, read ? c.getColor(R.color.gray) : 0xFF000000);
-        v.setContentDescription(R.id.title, News.TOPICS[topic].name + (read ? ", đã đọc: " : ": ") + x.optString("title"));
+        v.setContentDescription(R.id.title, News.ALL.get(topic).name + (read ? ", đã đọc: " : ": ") + x.optString("title"));
         v.setOnClickFillInIntent(R.id.row, new Intent().setData(uri(day.optString("date") + "/" + x.optString("id"))));
         return v;
     }
@@ -92,18 +92,18 @@ public class Widget extends AppWidgetProvider {
         if (day == null || day.optJSONArray("items") == null) return l;
         List<JSONObject> all = order(Slots.items(day, Slots.last(day)));
         if (!tall) {
-            for (JSONObject x : all) for (int t = 0; t < News.TOPICS.length; t++) if (News.TOPICS[t].id.equals(x.optString("topic"))) l.add(row(c, day, x, t, false));
+            for (JSONObject x : all) for (int t = 0; t < News.ALL.size(); t++) if (News.ALL.get(t).id.equals(x.optString("topic"))) l.add(row(c, day, x, t, false));
             return l;
         }
-        for (int t = 0; t < News.TOPICS.length; t++) {
+        for (int t = 0; t < News.ALL.size(); t++) {
             boolean first = true;
             for (JSONObject x : all) {
-                if (!News.TOPICS[t].id.equals(x.optString("topic"))) continue;
+                if (!News.ALL.get(t).id.equals(x.optString("topic"))) continue;
                 if (first) {
                     RemoteViews n = new RemoteViews(c.getPackageName(), R.layout.widget_name);
-                    n.setTextViewText(R.id.name, News.TOPICS[t].name);
-                    n.setInt(R.id.name, "setBackgroundResource", PILL[t]);
-                    n.setInt(R.id.box, "setBackgroundResource", TOP[t]);
+                    n.setTextViewText(R.id.name, News.ALL.get(t).name);
+                    n.setInt(R.id.name, "setBackgroundResource", PILL[News.ALL.get(t).color]);
+                    n.setInt(R.id.box, "setBackgroundResource", TOP[News.ALL.get(t).color]);
                     l.add(n);
                     first = false;
                 }
@@ -113,7 +113,7 @@ public class Widget extends AppWidgetProvider {
             // Dòng cuối của mảng bo góc dưới, để cả mảng thành một khối
             float dp = c.getResources().getDisplayMetrics().density;
             RemoteViews last = l.get(l.size() - 1);
-            last.setInt(R.id.row, "setBackgroundResource", END[t]);
+            last.setInt(R.id.row, "setBackgroundResource", END[News.ALL.get(t).color]);
             last.setViewPadding(R.id.row, Math.round(12 * dp), Math.round(4 * dp), Math.round(12 * dp), Math.round(10 * dp));
         }
         return l;
