@@ -28,6 +28,8 @@ public class Fetch extends JobService {
 
     /** Lúc bắt đầu, để giao diện đếm giây. */
     static volatile long began;
+    /** Ngày cũ đang tải; chuỗi rỗng nghĩa là đang làm tờ hôm nay. */
+    static volatile String doing = "";
     private static void tell(String s) { step = s; if (!s.isEmpty()) Trace.add("Bước: " + s); Runnable l = listener; if (l != null) l.run(); }
     static boolean due(Context c) { return Prefs.ready(c) && !Days.has(c, Days.today()) && LocalTime.now().toSecondOfDay() >= Prefs.minute(c) * 60; }
 
@@ -74,7 +76,47 @@ public class Fetch extends JobService {
         return n == null ? "không có" : (n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? "Wi-Fi" : n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ? "di động" : "khác")
             + (n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) ? " qua VPN" : "");
     }
+    /** Xin tải lại tờ của một ngày đã qua. */
+    static void past(Context c, String date) {
+        if (!step.isEmpty() || Days.has(c, date) || date.compareTo(Days.today()) >= 0) return;
+        Prefs.of(c).edit().putString("want", date).remove("pastError").apply();
+        now(c);
+    }
+    private void head(String what) {
+        began = System.currentTimeMillis();
+        Trace.add("=== " + what + ", app " + BuildConfig.VERSION_NAME + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ", mạng " + network() + ", pin " + (getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? "không hạn chế" : "có tối ưu"));
+        Trace.add("Android cho chạy sau " + (began - Prefs.of(this).getLong("asked", began)) / 1000 + "s kể từ lúc yêu cầu");
+    }
+    private static String say(Exception e) {
+        return Thread.currentThread().isInterrupted() ? "Máy đã tạm dừng việc lấy tin. App sẽ thử lại." : e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Có lỗi khi làm tờ tin (" + e.getClass().getSimpleName() + ").";
+    }
+    private void workPast(String date) {
+        long from = System.nanoTime();
+        String error = "";
+        Ai ai = new Ai(new Http(), Prefs.keys(this));
+        doing = date;
+        try {
+            head("TẢI NGÀY CŨ " + date);
+            tell("Đang chuẩn bị");
+            LocalDate d = LocalDate.parse(date);
+            Days.save(this, new Maker(new Http(), ai, Fetch::tell).past(d, Prefs.about(this), Days.urlsNear(this, d), System.currentTimeMillis()));
+        } catch (IOException | JSONException | RuntimeException e) {
+            error = say(e).replace(" App sẽ thử lại.", " Hãy bấm tải lại.");
+            Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
+        }
+        Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + ai.tokens() + " token");
+        Prefs.of(this).edit().putString("pastError", error).putString("pastDate", date).apply();
+        Widget.refresh(this);
+        tell("");
+        doing = "";
+    }
     private void work() {
+        String want = Prefs.of(this).getString("want", "");
+        if (!want.isEmpty()) {
+            Prefs.of(this).edit().remove("want").apply();
+            if (!Days.has(this, want)) workPast(want);
+            if (Thread.currentThread().isInterrupted() || !due(this)) return;
+        }
         String today = Days.today(), error = "";
         // Chạy thử: đi đủ các bước để đo giờ nhưng không ghi đè tờ đã có
         boolean trial = Days.has(this, today) && Prefs.of(this).getBoolean("trial", false);
@@ -83,17 +125,15 @@ public class Fetch extends JobService {
         long from = System.nanoTime();
         Ai ai = null;
         try {
-            began = System.currentTimeMillis();
+            head("LẤY TIN");
             tell("Đang chuẩn bị");
-            Trace.add("=== LẤY TIN, app " + BuildConfig.VERSION_NAME + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ", mạng " + network() + ", pin " + (getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? "không hạn chế" : "có tối ưu"));
-            Trace.add("Android cho chạy sau " + (began - Prefs.of(this).getLong("asked", began)) / 1000 + "s kể từ lúc yêu cầu");
             Net net = new Http();
             ai = new Ai(net, Prefs.keys(this));
             if (trial) Trace.add("Đây là lần chạy thử, không lưu tin");
             org.json.JSONObject day = new Maker(net, ai, Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis());
             if (!trial) Days.save(this, day);
         } catch (IOException | JSONException | RuntimeException e) {
-            error = Thread.currentThread().isInterrupted() ? "Máy đã tạm dừng việc lấy tin. App sẽ thử lại." : e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Có lỗi khi làm tờ tin (" + e.getClass().getSimpleName() + ").";
+            error = say(e);
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
         }
         Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + (ai == null ? 0 : ai.tokens()) + " token");

@@ -51,9 +51,17 @@ public class CoreTest {
                 }
                 return s.append("<item><title>").append(host).append(" tin cũ</title><link>https://bao.vn/cu").append(host).append("</link><pubDate>Wed, 02 Dec 2026 01:00:00 +0700</pubDate></item></rss>").toString();
             }
+            if (url.contains("/category/day/")) {
+                if (noFeeds) throw new IOException("HTTP 503");
+                ok(url.matches("https://vnexpress\\.net/category/day/cateid/(\\d+)/fromdate/1798390800/todate/1798477199/allcate/\\1"), "địa chỉ ngày cũ: " + url);
+                String id = url.replaceAll(".*allcate/", "");
+                StringBuilder s = new StringBuilder("<h3 class=\"title-news\"><a href=\"/thoi-su\">Mục</a></h3>");
+                for (int i = 0; i < 8; i++) s.append("<article class=\"item-news\"><h3 class=\"title-news\"><a href=\"").append(i % 2 == 0 ? "https://vnexpress.net" : "").append("/bai-").append(i).append("-").append(id).append(i).append(".html\" title=\"x\">Tin cũ ").append(id).append(" số ").append(i).append("</a></h3><p class=\"description\"><a href=\"#\">Mô tả bài ").append(i).append("</a></p></article>");
+                return s.append("<article><p>Quảng cáo</p></article>").toString();
+            }
             ok(!url.contains("utm"), "đường dẫn sạch");
             if (noArticles) throw new IOException("HTTP 404");
-            StringBuilder s = new StringBuilder("<article>");
+            StringBuilder s = new StringBuilder(url.startsWith("https://vnexpress.net/bai-") ? "<meta name=\"pubdate\" content=\"2026-12-" + (url.contains("/bai-0-") ? "30" : "28") + "T09:15:00+07:00\"><article>" : "<article>");
             for (int i = 0; i < 12; i++) s.append("<p>Đoạn ").append(i).append(" của bài ").append(url).append(" có nội dung đủ dài.</p>");
             return s.append("</article>").toString();
         }
@@ -137,6 +145,22 @@ public class CoreTest {
         try { new Ai(f, keys("claude")).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().contains("không đúng dạng"), e.getMessage()); }
         try { new Ai(new Fake(), new HashMap<>()).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().contains("Chưa có khóa"), e.getMessage()); }
     }
+    static void past() throws Exception {
+        java.time.LocalDate d = java.time.LocalDate.of(2026, 12, 28);
+        Set<String> seen = new HashSet<>(Collections.singleton("https://vnexpress.net/bai-1-10010051.html"));
+        JSONObject x = new Maker(new Fake(), new Ai(new Fake(), keys("gemini")), s -> { }).past(d, "", seen, NOW);
+        eq("2026-12-28", x.getString("date"), "ngày"); JSONArray a = x.getJSONArray("items"); eq(12, a.length(), "đủ 12 tin ngày cũ");
+        for (int i = 0; i < 12; i++) {
+            JSONObject o = a.getJSONObject(i);
+            ok(!o.getString("url").contains("/bai-0-"), "bỏ bài khác ngày"); ok(!seen.contains(o.getString("url")), "không lặp tin");
+            eq("VnExpress", o.getString("source"), "nguồn"); eq(Instant.parse("2026-12-28T09:15:00+07:00").toEpochMilli(), o.getLong("time"), "giờ đăng"); ok(o.getBoolean("full"), "đọc đủ bài");
+        }
+        Fake f = new Fake(); f.noFeeds = true;
+        try { new Maker(f, new Ai(f, keys("gemini")), s -> { }).past(d, "", seen, NOW); ok(false, "phải báo"); } catch (IOException e) { ok(e.getMessage().contains("ngày này"), "lời báo ngày cũ"); }
+        for (String s : new String[]{"\"datePublished\": \"2026-12-28T09:15:00+0700\"", "<meta itemprop=\"datePublished\" content=\"2026-12-28T09:15:00+07:00\"", "<meta property=\"article:published_time\" content=\"2026-12-28T09:15+07:00\""})
+            eq(Instant.parse("2026-12-28T09:15:00+07:00").toEpochMilli(), Text.published(s), "giờ trong trang: " + s);
+        eq(0L, Text.published("<html>"), "trang không ghi giờ");
+    }
     static void trace() throws Exception {
         List<String> l = Collections.synchronizedList(new ArrayList<>());
         Trace.sink = l::add;
@@ -147,5 +171,5 @@ public class CoreTest {
         ok(!all.contains("sk-abc") && !all.contains("AIza") && !all.contains("khoa-"), "nhật ký không lộ khóa");
         for (String s : l) ok(!s.contains("\n") && s.length() < 600, "mỗi việc một dòng");
     }
-    public static void main(String[] a) throws Exception { text(); whole(); fallback(); trace(); System.out.println("Phần lõi: đạt"); }
+    public static void main(String[] a) throws Exception { text(); whole(); fallback(); past(); trace(); System.out.println("Phần lõi: đạt"); }
 }

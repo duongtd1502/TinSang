@@ -22,6 +22,7 @@ import org.json.JSONObject;
 public class Widget extends AppWidgetProvider {
     static final String[] WEEK = {"Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"};
     private static final int[] COLOR = {R.color.t_vn, R.color.t_tg, R.color.t_cn, R.color.t_bd};
+    private static final int[] PILL = {R.drawable.pill_vn, R.drawable.pill_tg, R.drawable.pill_cn, R.drawable.pill_bd};
     /** Từ chiều cao này (khoảng 4 ô) thì đủ chỗ để gom theo mảng. */
     private static final int TALL = 350;
 
@@ -97,6 +98,7 @@ public class Widget extends AppWidgetProvider {
                     RemoteViews n = new RemoteViews(c.getPackageName(), R.layout.widget_name);
                     n.setTextViewText(R.id.name, News.TOPICS[t].name);
                     n.setTextColor(R.id.name, c.getColor(COLOR[t]));
+                    n.setInt(R.id.name, "setBackgroundResource", PILL[t]);
                     n.setViewVisibility(R.id.line, l.isEmpty() ? View.INVISIBLE : View.VISIBLE);
                     l.add(n);
                     first = false;

@@ -12,32 +12,39 @@ final class News {
     static final int PER_TOPIC = 3;
     static final class Feed { final String source, url; Feed(String s, String u) { source = s; url = u; } }
     static final class Topic {
-        final String id, name; final int hours; final Feed[] feeds;
-        Topic(String id, String name, int hours, Feed... feeds) { this.id = id; this.name = name; this.hours = hours; this.feeds = feeds; }
+        final String id, name; final int hours, archive; final Feed[] feeds;
+        /** @param archive mã chuyên mục của VnExpress, để lấy tin ngày cũ */
+        Topic(String id, String name, int hours, int archive, Feed... feeds) { this.archive = archive; this.id = id; this.name = name; this.hours = hours; this.feeds = feeds; }
     }
     static final class Candidate { String id, topic, title, desc, url, source, body = ""; long time; boolean united; }
 
     /** Muốn thêm hay bớt nguồn thì sửa ở đây. */
     static final Topic[] TOPICS = {
-        new Topic("vn", "Việt Nam", 30,
+        new Topic("vn", "Việt Nam", 30, 1001005,
             new Feed("VnExpress", "https://vnexpress.net/rss/thoi-su.rss"),
             new Feed("Tuổi Trẻ", "https://tuoitre.vn/thoi-su.rss"),
             new Feed("Thanh Niên", "https://thanhnien.vn/rss/thoi-su.rss")),
-        new Topic("tg", "Thế giới", 30,
+        new Topic("tg", "Thế giới", 30, 1001002,
             new Feed("VnExpress", "https://vnexpress.net/rss/the-gioi.rss"),
             new Feed("Tuổi Trẻ", "https://tuoitre.vn/the-gioi.rss"),
             new Feed("Thanh Niên", "https://thanhnien.vn/rss/the-gioi.rss")),
-        new Topic("cn", "Công nghệ, AI", 72,
+        new Topic("cn", "Công nghệ, AI", 72, 1006219,
             new Feed("VnExpress", "https://vnexpress.net/rss/khoa-hoc-cong-nghe.rss"),
             new Feed("Tuổi Trẻ", "https://tuoitre.vn/nhip-song-so.rss"),
             new Feed("Thanh Niên", "https://thanhnien.vn/rss/cong-nghe.rss"),
             new Feed("TechCrunch", "https://techcrunch.com/category/artificial-intelligence/feed/")),
-        new Topic("bd", "Bóng đá", 36,
+        new Topic("bd", "Bóng đá", 36, 1002565,
             new Feed("Thanh Niên", "https://thanhnien.vn/rss/the-thao.rss"),
             new Feed("VnExpress", "https://vnexpress.net/rss/the-thao.rss"),
             new Feed("Tuổi Trẻ", "https://tuoitre.vn/the-thao.rss")),
     };
     static final Pattern UNITED = Pattern.compile("\\bM\\.?U\\b|(?i:\\bman(?:chester)?\\.? ?(?:united|utd)\\b|quỷ đỏ|old trafford|red devils)");
+
+    /** Trang liệt kê mọi bài của một chuyên mục trong đúng một ngày. RSS chỉ giữ vài ngày nên không dùng cho ngày cũ. */
+    static String archiveUrl(Topic t, java.time.LocalDate d) {
+        long from = d.atStartOfDay(Text.VN).toEpochSecond();
+        return "https://vnexpress.net/category/day/cateid/" + t.archive + "/fromdate/" + from + "/todate/" + (from + 86399) + "/allcate/" + t.archive;
+    }
 
     static String norm(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim(); }
 

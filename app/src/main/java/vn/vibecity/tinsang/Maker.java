@@ -52,6 +52,38 @@ final class Maker {
             found += c.size();
         }
         if (found == 0) throw new IOException("Không lấy được tin từ báo nào. Hãy xem lại kết nối mạng.");
+        return build(date, about, now, pool, broken, null);
+    }
+    /** Làm lại tờ của một ngày đã qua, từ trang tin theo ngày của VnExpress. */
+    JSONObject past(java.time.LocalDate day, String about, Set<String> seen, long now) throws IOException, JSONException {
+        progress.at("Đang tìm tin ngày " + day.getDayOfMonth() + "/" + day.getMonthValue());
+        List<Callable<List<Text.Item>>> jobs = new ArrayList<>();
+        for (News.Topic t : News.TOPICS) jobs.add(() -> {
+            long from = System.nanoTime();
+            try {
+                List<Text.Item> l = Text.archive(net.get(News.archiveUrl(t, day), 3000000));
+                Trace.add("Ngày cũ " + day + ", " + t.name + ": " + l.size() + " tin, " + Trace.sec(from));
+                return l;
+            } catch (IOException e) { Trace.add("Ngày cũ " + day + ", " + t.name + ": lỗi sau " + Trace.sec(from) + ", " + Trace.why(e)); return new ArrayList<>(); }
+        });
+        List<List<Text.Item>> got = together(jobs);
+        JSONArray broken = new JSONArray();
+        Map<String, List<News.Candidate>> pool = new LinkedHashMap<>();
+        Set<String> urls = new LinkedHashSet<>(seen);
+        int found = 0;
+        for (int i = 0; i < News.TOPICS.length; i++) {
+            News.Topic t = News.TOPICS[i];
+            if (got.get(i).isEmpty()) broken.put("VnExpress, " + t.name);
+            List<News.Candidate> c = News.pick(t, got.subList(i, i + 1), urls, now, CANDIDATES);
+            for (News.Candidate x : c) { urls.add(x.url); x.source = "VnExpress"; }
+            pool.put(t.id, c);
+            found += c.size();
+        }
+        if (found == 0) throw new IOException("Không tìm được tin của ngày này. Có thể mất mạng, hoặc VnExpress không còn lưu.");
+        return build(day.toString(), about, now, pool, broken, day);
+    }
+    /** @param only chỉ nhận bài đăng đúng ngày này; null là không xét */
+    private JSONObject build(String date, String about, long now, Map<String, List<News.Candidate>> pool, JSONArray broken, java.time.LocalDate only) throws IOException, JSONException {
 
         progress.at("AI đang chọn tin");
         Map<String, List<News.Candidate>> ranked = rank(pool, ai.ask(choosePrompt(pool)));
@@ -61,7 +93,12 @@ final class Maker {
         for (List<News.Candidate> l : ranked.values()) for (News.Candidate c : l.subList(0, Math.min(READ, l.size()))) reads.add(() -> { fetch(c); return true; });
         together(reads);
         List<News.Candidate> chosen = new ArrayList<>();
-        for (List<News.Candidate> l : ranked.values()) chosen.addAll(best(l));
+        for (List<News.Candidate> l : ranked.values()) {
+            // Trang theo ngày có lúc bị chuyển về trang chủ, nên đối chiếu lại ngày đăng trong từng bài
+            if (only != null) l.removeIf(c -> c.time > 0 && !java.time.Instant.ofEpochMilli(c.time).atZone(Text.VN).toLocalDate().equals(only));
+            chosen.addAll(best(l));
+        }
+        if (chosen.isEmpty()) throw new IOException("Không tìm được tin của ngày này. VnExpress có thể không còn lưu.");
         progress.at("AI đang tóm tắt");
         JSONArray items = new JSONArray();
         int half = (chosen.size() + 1) / 2;
@@ -115,6 +152,7 @@ final class Maker {
         try {
             String html = net.get(c.url, 3000000);
             c.body = Text.article(html, BODY);
+            if (c.time == 0) c.time = Text.published(html);
             note = html.length() / 1000 + " nghìn ký tự HTML, lấy được " + c.body.length() + " ký tự" + (c.body.length() < ENOUGH ? " (QUÁ ÍT)" : "");
         } catch (IOException e) { c.body = ""; note = "lỗi " + Trace.why(e); }
         Trace.add("Bài " + c.id + " " + c.source + ": " + Trace.sec(from) + ", " + note + ", " + c.url);

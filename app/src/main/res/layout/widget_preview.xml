@@ -16,7 +16,7 @@
 <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
     <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="3dp" android:layout_marginBottom="5dp" android:background="#E5E5EA" android:visibility="invisible" android:importantForAccessibility="no"/>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="16dp" android:paddingEnd="0dp" android:text="Việt Nam" android:textColor="@color/t_vn" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/pill_vn" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="Việt Nam" android:textColor="@color/t_vn" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"/>
 </LinearLayout>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp" android:paddingBottom="4dp">
     <ImageView android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="8dp" android:src="@drawable/dot" android:tint="@color/t_vn"/>
@@ -32,7 +32,7 @@
 </LinearLayout>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
     <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="3dp" android:layout_marginBottom="5dp" android:background="#E5E5EA" android:importantForAccessibility="no"/>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="16dp" android:paddingEnd="0dp" android:text="Thế giới" android:textColor="@color/t_tg" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/pill_tg" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="Thế giới" android:textColor="@color/t_tg" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"/>
 </LinearLayout>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp" android:paddingBottom="4dp">
     <ImageView android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="8dp" android:src="@drawable/dot" android:tint="@color/t_tg"/>
@@ -48,7 +48,7 @@
 </LinearLayout>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
     <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="3dp" android:layout_marginBottom="5dp" android:background="#E5E5EA" android:importantForAccessibility="no"/>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="16dp" android:paddingEnd="0dp" android:text="Công nghệ, AI" android:textColor="@color/t_cn" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/pill_cn" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="Công nghệ, AI" android:textColor="@color/t_cn" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"/>
 </LinearLayout>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp" android:paddingBottom="4dp">
     <ImageView android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="8dp" android:src="@drawable/dot" android:tint="@color/t_cn"/>
@@ -64,7 +64,7 @@
 </LinearLayout>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
     <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="3dp" android:layout_marginBottom="5dp" android:background="#E5E5EA" android:importantForAccessibility="no"/>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="16dp" android:paddingEnd="0dp" android:text="Bóng đá" android:textColor="@color/t_bd" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/pill_bd" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="Bóng đá" android:textColor="@color/t_bd" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1"/>
 </LinearLayout>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp" android:paddingBottom="4dp">
     <ImageView android:layout_width="8dp" android:layout_height="8dp" android:layout_marginEnd="8dp" android:src="@drawable/dot" android:tint="@color/t_bd"/>

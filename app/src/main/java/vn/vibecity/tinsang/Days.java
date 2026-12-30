@@ -70,6 +70,16 @@ final class Days {
         }
         return s;
     }
+    /** Đường dẫn các tin của tờ trong vòng 3 ngày quanh ngày này, để không lặp tin. */
+    static Set<String> urlsNear(Context c, LocalDate day) {
+        Set<String> s = new HashSet<>();
+        for (int k = -3; k <= 3; k++) {
+            JSONObject d = load(c, day.plusDays(k).toString());
+            JSONArray a = d == null ? null : d.optJSONArray("items");
+            for (int i = 0; a != null && i < a.length(); i++) s.add(a.optJSONObject(i).optString("url"));
+        }
+        return s;
+    }
     static int read(JSONObject day) {
         int n = 0;
         JSONArray a = day.optJSONArray("items");

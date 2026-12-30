@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
         try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException e) { throw new IllegalStateException(e); }
         return o;
     }
-    private void state() { send("state", obj("step", Fetch.step, "began", Fetch.began, "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
+    private void state() { send("state", obj("step", Fetch.step, "began", Fetch.began, "doing", Fetch.doing, "pastDate", Prefs.of(this).getString("pastDate", ""), "pastError", Prefs.of(this).getString("pastError", ""), "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
     private void go(Intent i) { runOnUiThread(() -> { try { startActivity(i); } catch (ActivityNotFoundException e) { send("message", obj("message", "Máy không có ứng dụng để mở mục này")); } }); }
 
     final class Bridge {
@@ -165,6 +165,9 @@ public class MainActivity extends Activity {
             Prefs.of(MainActivity.this).edit().putString("error", "").putInt("tries", 0).apply();
             Fetch.now(MainActivity.this);
         }
+
+        /** Tải lại tờ của một ngày đã qua. */
+        @JavascriptInterface public void past(String date) { if (date.matches("\\d{4}-\\d{2}-\\d{2}")) Fetch.past(MainActivity.this, date); }
 
         @JavascriptInterface public String settings() {
             JSONArray a = new JSONArray();

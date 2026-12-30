@@ -1,1 +1,2 @@
-- Tên các mảng trong app có màu riêng giống widget: Việt Nam đỏ, Thế giới xanh dương, Công nghệ tím, Bóng đá xanh lá.
+- Đọc lại tin ngày cũ: mở lịch, chọn ngày chưa có tin rồi bấm Tải tin. Nguồn là kho tin theo ngày của VnExpress.
+- Widget: tên mỗi mảng nằm trong ô oval màu.

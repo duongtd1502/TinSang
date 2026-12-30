@@ -63,7 +63,7 @@ setInterval(() => { const e = document.getElementById('clock'); if (e) e.textCon
 /** Khung báo đang lấy tin hoặc lỗi; chỉ hiện khi tờ hôm nay chưa có. */
 function status() {
   if (days.some(d => d.date === today())) return null;
-  if (state.step) return h('div', { class: 'note' }, h('span', { 'aria-live': 'polite' }, state.step + '…'), ' ', h('span', { id: 'clock' }, clock()), '\nCứ làm việc khác cũng được.');
+  if (state.step && !state.doing) return h('div', { class: 'note' }, h('span', { 'aria-live': 'polite' }, state.step + '…'), ' ', h('span', { id: 'clock' }, clock()), '\nCứ làm việc khác cũng được.');
   if (state.error) return h('div', { class: 'note bad' }, 'Chưa làm được tờ hôm nay.\n' + state.error, h('button', { class: 'src', style: 'display:block', onclick: () => go('log') }, 'Xem nhật ký'));
   return null;
 }
@@ -82,9 +82,9 @@ const SCREENS = {
   today() {
     const date = screen.date || (days.length ? days[days.length - 1].date : '');
     const d = date && openDay(date), isLast = days.length && date === days[days.length - 1].date;
-    const gear = icon(ICON.gear, 'Cài đặt', () => go('settings')), cal = icon(ICON.cal, 'Các ngày trước', () => go('calendar', { sel: date }), !days.length);
+    const gear = icon(ICON.gear, 'Cài đặt', () => go('settings')), cal = icon(ICON.cal, 'Các ngày trước', () => go('calendar', { sel: date }));
     if (!d) {
-      const busy = !!state.step;
+      const busy = !!state.step && !state.doing;
       return h('div', { class: 'page' }, bar(h('h1', {}, 'Tin Sáng'), gear),
         h('div', { class: 'body' }, h('div', { class: 'story' }, h('h1', {}, state.ready ? 'Chưa có tờ tin nào' : 'Nhập khóa API để bắt đầu'),
           h('p', {}, state.ready ? 'App tự lấy tin mỗi sáng. Muốn xem ngay thì bấm nút bên dưới.' : 'Chỉ cần một khóa Gemini, Claude hoặc ChatGPT. Khóa được mã hóa và chỉ lưu trong máy này.')), status()),
@@ -130,22 +130,28 @@ const SCREENS = {
       h('button', { class: 'big', onclick: () => go('calendar', { sel: screen.date }) }, 'Xem các ngày trước'), h('button', { class: 'link', onclick: () => go('today', { date: screen.date }) }, 'Xem lại tờ này'));
   },
   calendar() {
-    const sel = screen.sel, [y, m] = screen.month || parts(sel), key = y + '-' + pad(m), first = days[0].date.slice(0, 7), last = days[days.length - 1].date.slice(0, 7);
+    const now = today(), sel = screen.sel || now, [y, m] = screen.month || parts(sel), key = y + '-' + pad(m), [ty, tm] = parts(now);
     const move = k => { const t = new Date(y, m - 1 + k, 1); screen.month = [t.getFullYear(), t.getMonth() + 1]; draw(); };
-    const blank = (new Date(y, m - 1, 1).getDay() + 6) % 7, total = new Date(y, m, 0).getDate(), d = openDay(sel);
+    const blank = (new Date(y, m - 1, 1).getDay() + 6) % 7, total = new Date(y, m, 0).getDate(), d = openDay(sel), name = week(sel) + ', ' + parts(sel)[2] + ' tháng ' + parts(sel)[1];
+    const mine = state.step && state.doing === sel, failed = !state.step && state.pastDate === sel && state.pastError;
     return h('div', { class: 'page' },
       bar(icon(ICON.back, 'Về tờ tin mới nhất', () => go('today')), h('h1', {}, 'Các ngày trước')),
       h('div', { class: 'body' },
-        h('div', { style: 'display:flex;align-items:center;padding:6px 8px 0' }, icon(ICON.back, 'Tháng trước', () => move(-1), key <= first), h('strong', { style: 'flex:1;text-align:center;font-weight:600' }, 'Tháng ' + m + ', ' + y), icon(ICON.next, 'Tháng sau', () => move(1), key >= last)),
+        h('div', { style: 'display:flex;align-items:center;padding:6px 8px 0' }, icon(ICON.back, 'Tháng trước', () => move(-1), ty * 12 + tm - y * 12 - m >= 12), h('strong', { style: 'flex:1;text-align:center;font-weight:600' }, 'Tháng ' + m + ', ' + y), icon(ICON.next, 'Tháng sau', () => move(1), y * 12 + m >= ty * 12 + tm)),
         h('div', { class: 'cal' }, ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => h('i', {}, x)), Array.from({ length: blank }, () => h('span')),
           Array.from({ length: total }, (_, k) => {
             const date = key + '-' + pad(k + 1), x = days.find(q => q.date === date);
             const mark = h('em', {}); if (x) { const u = h('u'); u.style.width = 100 * x.read / x.all + '%'; mark.append(u); } else mark.style.visibility = 'hidden';
-            return h('button', { class: date === sel ? 'on' : '', disabled: !x, 'aria-pressed': String(date === sel), 'aria-label': 'Ngày ' + (k + 1) + (x ? ', đã đọc ' + x.read + ' trên ' + x.all + ' tin' : ', không có tin'), onclick: () => { screen.sel = date; screen.month = [y, m]; draw(true); } }, String(k + 1), mark);
+            return h('button', { class: (date === sel ? 'on' : '') + (x ? '' : ' none'), disabled: !x && date >= now, 'aria-pressed': String(date === sel), 'aria-label': 'Ngày ' + (k + 1) + (x ? ', đã đọc ' + x.read + ' trên ' + x.all + ' tin' : date < now ? ', chưa tải' : ', không có tin'), onclick: () => { screen.sel = date; screen.month = [y, m]; draw(true); } }, String(k + 1), mark);
           })),
-        d && h('div', { class: 'mini' }, h('h2', {}, week(sel) + ', ' + parts(sel)[2] + ' tháng ' + parts(sel)[1]), h('span', { class: 'soft' }, 'Đã đọc ' + readCount(d) + '/' + d.items.length + ' tin'),
-          h('dl', {}, topics.map(t => { const i = d.items.find(q => q.topic === t.id); return i ? [h('dt', { style: hue(t.id) }, t.name), h('dd', {}, i.title)] : null; }).flat()))),
-      d && h('div', { class: 'foot' }, h('button', { class: 'big', onclick: () => go('today', { date: sel }) }, 'Mở đủ ' + d.items.length + ' tin')));
+        d ? h('div', { class: 'mini' }, h('h2', {}, name), h('span', { class: 'soft' }, 'Đã đọc ' + readCount(d) + '/' + d.items.length + ' tin'),
+          h('dl', {}, topics.map(t => { const i = d.items.find(q => q.topic === t.id); return i ? [h('dt', { style: hue(t.id) }, t.name), h('dd', {}, i.title)] : null; }).flat()))
+          : h('div', { class: 'mini' }, h('h2', {}, name), h('p', { class: 'soft' }, sel >= now ? 'Tờ hôm nay chưa có.' : 'Chưa có tờ tin ngày này. App có thể tải lại từ kho tin của VnExpress, tốn khoảng 3 lượt gọi AI.')),
+        mine && h('div', { class: 'note' }, h('span', { 'aria-live': 'polite' }, state.step + '…'), ' ', h('span', { id: 'clock' }, clock()), '\nCứ làm việc khác cũng được.'),
+        failed && h('div', { class: 'note bad' }, state.pastError)),
+      h('div', { class: 'foot' }, d ? h('button', { class: 'big', onclick: () => go('today', { date: sel }) }, 'Mở đủ ' + d.items.length + ' tin')
+        : sel < now ? h('button', { class: 'big', disabled: !!state.step || !state.ready, onclick: () => { N.past(sel); toast('Đang chờ Android cho chạy'); } }, mine ? 'Đang tải' : state.step ? 'Đang bận lấy tin khác' : failed ? 'Thử lại' : 'Tải tin ngày ' + parts(sel)[2] + '/' + parts(sel)[1])
+          : h('button', { class: 'big', onclick: () => go('today') }, 'Về tờ mới nhất')));
   },
   settings() {
     const s = JSON.parse(N.settings()), time = pad(Math.floor(s.minute / 60)) + ':' + pad(s.minute % 60);
@@ -223,6 +229,7 @@ window.nat = (event, data) => {
     const now = days.length ? days[days.length - 1].date : '';
     if (now !== was) { if (screen.name === 'today' && (!screen.date || screen.date === was)) return go('today'); }
     if (screen.name === 'today') draw(true);
+    else if (screen.name === 'calendar') draw(true);
     else if (screen.name === 'log') drawSettings();
   } else if (event === 'target') {
     reload(); day = null;

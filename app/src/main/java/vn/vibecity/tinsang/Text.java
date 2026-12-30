@@ -139,6 +139,34 @@ final class Text {
         }
         return out;
     }
+    /** Trang tin theo ngày của VnExpress. */
+    static List<Item> archive(String html) {
+        List<Item> out = new ArrayList<>();
+        for (String x : inner(drop(html, "script"), "article")) {
+            int at = x.indexOf("title-news");
+            int a = at < 0 ? -1 : open(x, "a", at);
+            if (a < 0) continue;
+            String link = attr(x.substring(a, Math.max(a, x.indexOf('>', a))), "href").replaceAll("[?#].*$", "");
+            if (link.startsWith("/")) link = "https://vnexpress.net" + link;
+            if (!link.matches("https://vnexpress\\.net/[^/]+-\\d+\\.html")) continue;
+            Item i = new Item();
+            i.link = link;
+            List<String> t = inner(x.substring(at), "a");
+            i.title = t.isEmpty() ? "" : plain(t.get(0));
+            for (String p : inner(x, "p")) if (plain(p).length() > i.desc.length()) i.desc = clip(plain(p), 500);
+            if (!i.title.isEmpty()) out.add(i);
+        }
+        return out;
+    }
+    private static final Pattern PUBLISHED = Pattern.compile("(?:datePublished|pubdate|article:published_time)[\"'][^>]{0,60}?(20\\d\\d-\\d\\d-\\d\\d[T ]\\d\\d:\\d\\d(?::\\d\\d)?(?:Z|[+-]\\d\\d:?\\d\\d)?)");
+    /** Giờ đăng ghi trong trang bài báo; 0 nếu không có. */
+    static long published(String html) {
+        Matcher m = PUBLISHED.matcher(html);
+        if (!m.find()) return 0;
+        String s = m.group(1).replace(' ', 'T');
+        if (s.matches(".*[+-]\\d{4}$")) s = s.substring(0, s.length() - 2) + ":" + s.substring(s.length() - 2);
+        return time(s.matches(".*T\\d\\d:\\d\\d([+Z-].*)?$") ? s.replaceFirst("(T\\d\\d:\\d\\d)", "$1:00") : s);
+    }
     /** Mỗi báo ghi giờ một kiểu; không ghi múi giờ thì hiểu là giờ Việt Nam. Không đọc được thì trả 0. */
     static long time(String s) {
         s = s.trim();
