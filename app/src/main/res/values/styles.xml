@@ -1,5 +1,10 @@
 <resources>
     <color name="paper">#FFFFFF</color>
+    <color name="gray">#6D6D72</color>
+    <color name="t_vn">#D92D20</color>
+    <color name="t_tg">#0062CC</color>
+    <color name="t_cn">#6B3FD4</color>
+    <color name="t_bd">#1B7F3B</color>
     <color name="group">#F2F2F7</color>
     <color name="red">#C8322B</color>
     <color name="green">#0B5D43</color>

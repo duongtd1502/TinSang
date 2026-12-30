@@ -12,28 +12,27 @@ final class News {
     static final int PER_TOPIC = 3;
     static final class Feed { final String source, url; Feed(String s, String u) { source = s; url = u; } }
     static final class Topic {
-        final String id, name, tag; final int hours; final Feed[] feeds;
-        /** @param tag nhãn hai chữ cho widget */
-        Topic(String id, String name, String tag, int hours, Feed... feeds) { this.id = id; this.name = name; this.tag = tag; this.hours = hours; this.feeds = feeds; }
+        final String id, name; final int hours; final Feed[] feeds;
+        Topic(String id, String name, int hours, Feed... feeds) { this.id = id; this.name = name; this.hours = hours; this.feeds = feeds; }
     }
     static final class Candidate { String id, topic, title, desc, url, source, body = ""; long time; boolean united; }
 
     /** Muốn thêm hay bớt nguồn thì sửa ở đây. */
     static final Topic[] TOPICS = {
-        new Topic("vn", "Việt Nam", "VN", 30,
+        new Topic("vn", "Việt Nam", 30,
             new Feed("VnExpress", "https://vnexpress.net/rss/thoi-su.rss"),
             new Feed("Tuổi Trẻ", "https://tuoitre.vn/thoi-su.rss"),
             new Feed("Thanh Niên", "https://thanhnien.vn/rss/thoi-su.rss")),
-        new Topic("tg", "Thế giới", "TG", 30,
+        new Topic("tg", "Thế giới", 30,
             new Feed("VnExpress", "https://vnexpress.net/rss/the-gioi.rss"),
             new Feed("Tuổi Trẻ", "https://tuoitre.vn/the-gioi.rss"),
             new Feed("Thanh Niên", "https://thanhnien.vn/rss/the-gioi.rss")),
-        new Topic("cn", "Công nghệ, AI", "AI", 72,
+        new Topic("cn", "Công nghệ, AI", 72,
             new Feed("VnExpress", "https://vnexpress.net/rss/khoa-hoc-cong-nghe.rss"),
             new Feed("Tuổi Trẻ", "https://tuoitre.vn/nhip-song-so.rss"),
             new Feed("Thanh Niên", "https://thanhnien.vn/rss/cong-nghe.rss"),
             new Feed("TechCrunch", "https://techcrunch.com/category/artificial-intelligence/feed/")),
-        new Topic("bd", "Bóng đá", "BĐ", 36,
+        new Topic("bd", "Bóng đá", 36,
             new Feed("Thanh Niên", "https://thanhnien.vn/rss/the-thao.rss"),
             new Feed("VnExpress", "https://vnexpress.net/rss/the-thao.rss"),
             new Feed("Tuổi Trẻ", "https://tuoitre.vn/the-thao.rss")),

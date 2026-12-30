@@ -18,11 +18,12 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Widget chính: danh sách cuộn được, co giãn theo ô người dùng kéo. Tin chưa đọc đứng trước, xen kẽ các mảng. */
+/** Widget chính, danh sách cuộn được. Ô cao: quyển lịch ở trên, tin gom theo mảng. Ô thấp: quyển lịch bên trái, tin xen kẽ các mảng. */
 public class Widget extends AppWidgetProvider {
     static final String[] WEEK = {"Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"};
-    /** Từ chiều cao này trở lên (khoảng 5 ô) thì đủ chỗ cho tiêu đề đầy đủ. */
-    private static final int TALL = 400;
+    private static final int[] COLOR = {R.color.t_vn, R.color.t_tg, R.color.t_cn, R.color.t_bd};
+    /** Từ chiều cao này (khoảng 4 ô) thì đủ chỗ để gom theo mảng. */
+    private static final int TALL = 350;
 
     /** Widget nhỏ: chỉ tin tiếp theo. */
     public static class Next extends Widget { }
@@ -68,22 +69,40 @@ public class Widget extends AppWidgetProvider {
         }
         return out;
     }
+    private static RemoteViews row(Context c, JSONObject day, JSONObject x, int topic, boolean tall) {
+        boolean read = x.optBoolean("read");
+        String shorter = x.optString("short");
+        RemoteViews v = new RemoteViews(c.getPackageName(), tall ? R.layout.widget_row : R.layout.widget_row_side);
+        v.setInt(R.id.dot, "setColorFilter", c.getColor(COLOR[topic]));
+        v.setViewVisibility(R.id.dot, read ? View.INVISIBLE : View.VISIBLE);
+        v.setTextViewText(R.id.title, shorter.isEmpty() ? x.optString("title") : shorter);
+        v.setTextColor(R.id.title, read ? c.getColor(R.color.gray) : 0xFF000000);
+        v.setContentDescription(R.id.title, News.TOPICS[topic].name + (read ? ", đã đọc: " : ": ") + x.optString("title"));
+        v.setOnClickFillInIntent(R.id.row, new Intent().setData(uri(day.optString("date") + "/" + x.optString("id"))));
+        return v;
+    }
     private static List<RemoteViews> rows(Context c, JSONObject day, boolean tall) {
         List<RemoteViews> l = new ArrayList<>();
         if (day == null || day.optJSONArray("items") == null) return l;
-        for (JSONObject x : order(day.optJSONArray("items"))) {
-            News.Topic topic = News.TOPICS[0];
-            for (News.Topic t : News.TOPICS) if (t.id.equals(x.optString("topic"))) topic = t;
-            boolean read = x.optBoolean("read");
-            String shorter = x.optString("short");
-            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_row);
-            v.setTextViewText(R.id.tag, topic.tag);
-            v.setTextColor(R.id.tag, c.getColor(read ? R.color.soft : R.color.red));
-            v.setContentDescription(R.id.tag, topic.name + (read ? ", đã đọc" : ""));
-            v.setTextViewText(R.id.title, tall || shorter.isEmpty() ? x.optString("title") : shorter);
-            v.setTextColor(R.id.title, c.getColor(read ? R.color.soft : R.color.ink));
-            v.setOnClickFillInIntent(R.id.row, new Intent().setData(uri(day.optString("date") + "/" + x.optString("id"))));
-            l.add(v);
+        List<JSONObject> all = order(day.optJSONArray("items"));
+        if (!tall) {
+            for (JSONObject x : all) for (int t = 0; t < News.TOPICS.length; t++) if (News.TOPICS[t].id.equals(x.optString("topic"))) l.add(row(c, day, x, t, false));
+            return l;
+        }
+        for (int t = 0; t < News.TOPICS.length; t++) {
+            boolean first = true;
+            for (JSONObject x : all) {
+                if (!News.TOPICS[t].id.equals(x.optString("topic"))) continue;
+                if (first) {
+                    RemoteViews n = new RemoteViews(c.getPackageName(), R.layout.widget_name);
+                    n.setTextViewText(R.id.name, News.TOPICS[t].name);
+                    n.setTextColor(R.id.name, c.getColor(COLOR[t]));
+                    n.setViewVisibility(R.id.line, l.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+                    l.add(n);
+                    first = false;
+                }
+                l.add(row(c, day, x, t, true));
+            }
         }
         return l;
     }
@@ -100,7 +119,7 @@ public class Widget extends AppWidgetProvider {
                 @Override public int getCount() { return l.size(); }
                 @Override public RemoteViews getViewAt(int n) { return n < l.size() ? l.get(n) : null; }
                 @Override public RemoteViews getLoadingView() { return null; }
-                @Override public int getViewTypeCount() { return 1; }
+                @Override public int getViewTypeCount() { return 2; }
                 @Override public long getItemId(int n) { return n; }
                 @Override public boolean hasStableIds() { return false; }
             };
@@ -108,19 +127,24 @@ public class Widget extends AppWidgetProvider {
     }
 
     @SuppressWarnings("deprecation") private static RemoteViews big(Context c, JSONObject day, int id, boolean tall) {
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_big);
+        RemoteViews v = new RemoteViews(c.getPackageName(), tall ? R.layout.widget_big : R.layout.widget_side);
         LocalDate d = day == null ? LocalDate.now() : LocalDate.parse(day.optString("date"));
+        int all = day == null ? 0 : day.optJSONArray("items").length(), read = day == null ? 0 : Days.read(day);
         v.setTextViewText(R.id.day, String.valueOf(d.getDayOfMonth()));
-        v.setTextViewText(R.id.week, WEEK[d.getDayOfWeek().getValue() - 1] + ", tháng " + d.getMonthValue());
-        v.setTextViewText(R.id.count, day == null ? "" : "Đã đọc " + Days.read(day) + "/" + day.optJSONArray("items").length());
+        v.setTextViewText(R.id.week, WEEK[d.getDayOfWeek().getValue() - 1]);
+        v.setTextViewText(R.id.count, day == null ? (tall ? "Tin Sáng" : "") : read == all ? (tall ? "Đọc xong rồi" : "Đã xong") : "Còn " + (all - read) + (tall ? " tin" : ""));
+        if (tall) {
+            v.setTextViewText(R.id.done, day == null ? "" : "Đã đọc " + read + "/" + all);
+            v.setProgressBar(R.id.bar, Math.max(1, all), read, false);
+        }
         v.setTextViewText(R.id.empty, empty(c));
         v.setViewVisibility(R.id.empty, day == null ? View.VISIBLE : View.GONE);
         v.setViewVisibility(R.id.list, day == null ? View.GONE : View.VISIBLE);
-        PendingIntent all = open(c, day == null ? "" : d.toString());
-        v.setOnClickPendingIntent(R.id.head, all);
-        v.setOnClickPendingIntent(R.id.empty, all);
+        PendingIntent whole = open(c, day == null ? "" : d.toString());
+        v.setOnClickPendingIntent(R.id.head, whole);
+        v.setOnClickPendingIntent(R.id.empty, whole);
         if (Build.VERSION.SDK_INT >= 31) {
-            RemoteViews.RemoteCollectionItems.Builder b = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1);
+            RemoteViews.RemoteCollectionItems.Builder b = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(2);
             List<RemoteViews> l = rows(c, day, tall);
             for (int i = 0; i < l.size(); i++) b.addItem(i, l.get(i));
             v.setRemoteAdapter(R.id.list, b.build());

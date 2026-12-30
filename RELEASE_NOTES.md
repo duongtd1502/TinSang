@@ -1,1 +1,1 @@
-- Cài đặt dùng đúng màu hệ thống của iOS, tươi và sáng hơn; góc bo, cỡ chữ và đường kẻ cũng theo iOS.
+- Widget mới: quyển lịch bloc nhỏ thay thanh đỏ, tin gom theo 4 mảng có màu riêng, chấm màu cho tin chưa đọc. Ô thấp (4x2, 4x3) đặt quyển lịch bên trái để nhường chỗ cho tin.
