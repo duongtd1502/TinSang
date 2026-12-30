@@ -6,6 +6,8 @@ const ICON = {
   back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', check: 'M5 13l4 4L19 7', cal: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
   gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
 };
+// Trang tạo khóa API của từng hãng; mở bằng trình duyệt của máy
+const KEY_PAGE = { gemini: 'https://aistudio.google.com/apikey', claude: 'https://platform.claude.com/settings/keys', openai: 'https://platform.openai.com/api-keys' };
 const topics = JSON.parse(N.topics()), info = JSON.parse(N.info());
 let state = { step: '', error: '', ready: false }, days = [], day = null, screen = { name: 'today' }, tested = {}, update = null;
 
@@ -66,7 +68,8 @@ const SCREENS = {
       return h('div', { class: 'page' }, bar(h('h1', {}, 'Tin Sáng'), gear),
         h('div', { class: 'body' }, h('div', { class: 'story' }, h('h1', {}, state.ready ? 'Chưa có tờ tin nào' : 'Nhập khóa API để bắt đầu'),
           h('p', {}, state.ready ? 'App tự lấy tin mỗi sáng. Muốn xem ngay thì bấm nút bên dưới.' : 'Chỉ cần một khóa Gemini, Claude hoặc ChatGPT. Khóa được mã hóa và chỉ lưu trong máy này.')), status()),
-        h('div', { class: 'foot' }, h('button', { class: 'big', disabled: busy, onclick: () => state.ready ? N.fetch() : go('settings') }, busy ? 'Đang lấy tin' : state.ready ? 'Lấy tin ngay' : 'Nhập khóa API')));
+        h('div', { class: 'foot' }, h('button', { class: 'big', disabled: busy, onclick: () => state.ready ? N.fetch() : go('settings') }, busy ? 'Đang lấy tin' : state.ready ? 'Lấy tin ngay' : 'Nhập khóa API'),
+          !state.ready && h('button', { class: 'link', onclick: () => N.open(KEY_PAGE.gemini) }, 'Lấy khóa Gemini miễn phí')));
     }
     const [y, m, n] = parts(date), unread = d.items.find(i => !i.read), missing = isLast && date !== today();
     return h('div', { class: 'page' },
@@ -136,7 +139,7 @@ const SCREENS = {
         h('section', { class: 'set' }, h('h2', {}, 'Khóa API'), h('p', { class: 'soft' }, 'Khóa được mã hóa, chỉ lưu trong máy này. AI chính lỗi hoặc hết lượt thì app tự dùng AI khác có khóa; Claude và ChatGPT tính tiền theo lượt.'),
           s.ai.map(p => {
             const input = h('input', { id: 'k-' + p.id, type: 'password', autocomplete: 'off', placeholder: p.on ? 'Đã lưu, đuôi ' + p.tail : 'Dán khóa vào đây' }), r = tested[p.id];
-            return h('div', { class: 'key' }, h('label', { for: 'k-' + p.id }, p.name), input,
+            return h('div', { class: 'key' }, h('div', { class: 'keyhead' }, h('label', { for: 'k-' + p.id }, p.name), h('button', { class: 'src', 'aria-label': 'Lấy khóa ' + p.name + ', mở trang web', onclick: () => N.open(KEY_PAGE[p.id]) }, 'Lấy khóa')), input,
               h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => save(p, input) }, 'Lưu và thử'),
                 p.on && h('button', { class: 'btn', onclick: () => { N.setKey(p.id, ''); delete tested[p.id]; state.ready = JSON.parse(N.settings()).ai.some(q => q.on); drawSettings(); } }, 'Xóa khóa')),
               r && h('p', { class: 'res ' + (r.ok === true ? 'good' : r.ok === false ? 'bad' : ''), 'aria-live': 'polite' }, r.message));
