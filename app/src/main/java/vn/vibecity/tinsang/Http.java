@@ -17,12 +17,14 @@ class Http implements Net {
     private static final Pattern CHARSET = Pattern.compile("charset=[\"']?([A-Za-z0-9_-]+)", Pattern.CASE_INSENSITIVE);
 
     private static void alive() throws IOException { if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Đã dừng"); }
-    private static byte[] read(InputStream in, int max, boolean cut) throws IOException {
+    private static byte[] read(InputStream in, int max, boolean cut, long limit) throws IOException {
+        long from = System.nanoTime();
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         if (in == null) return o.toByteArray();
         byte[] b = new byte[16384];
         for (int n; (n = in.read(b)) != -1; ) {
             alive();
+            if (System.nanoTime() - from > limit * 1000000000L) throw new java.net.SocketTimeoutException("Tải quá lâu");
             o.write(b, 0, n);
             if (o.size() > max) { if (cut) break; throw new IOException("Trả lời quá lớn"); }
         }
@@ -36,15 +38,15 @@ class Http implements Net {
             HttpURLConnection c = (HttpURLConnection) url.openConnection();
             try {
                 c.setInstanceFollowRedirects(false);
-                c.setConnectTimeout(12000);
-                c.setReadTimeout(20000);
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(10000);
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TinSang/1.0 (doc RSS ca nhan)");
                 c.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, text/html, */*;q=0.5");
                 int n = c.getResponseCode();
                 if (n >= 300 && n < 400 && c.getHeaderField("Location") != null) { u = new URL(url, c.getHeaderField("Location")).toString(); continue; }
                 if (n != 200) throw new IOException("HTTP " + n);
                 byte[] b;
-                try (InputStream in = c.getInputStream()) { b = read(in, max, true); }
+                try (InputStream in = c.getInputStream()) { b = read(in, max, true, 15); }
                 Charset cs = StandardCharsets.UTF_8;
                 Matcher m = CHARSET.matcher(String.valueOf(c.getContentType()));
                 if (m.find()) try { cs = Charset.forName(m.group(1)); } catch (IllegalArgumentException e) { cs = StandardCharsets.UTF_8; }
@@ -59,14 +61,14 @@ class Http implements Net {
         try {
             c.setInstanceFollowRedirects(false); // không để khóa API đi theo chuyển hướng sang nơi khác
             c.setConnectTimeout(15000);
-            c.setReadTimeout(150000);
+            c.setReadTimeout(90000);
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
             try (OutputStream o = c.getOutputStream()) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
             int n = c.getResponseCode();
-            try (InputStream in = n >= 400 ? c.getErrorStream() : c.getInputStream()) { return new Reply(n, new String(read(in, 4000000, false), StandardCharsets.UTF_8)); }
+            try (InputStream in = n >= 400 ? c.getErrorStream() : c.getInputStream()) { return new Reply(n, new String(read(in, 4000000, false, 90), StandardCharsets.UTF_8)); }
         } finally { c.disconnect(); }
     }
     @Override public void pause(long ms) throws IOException {

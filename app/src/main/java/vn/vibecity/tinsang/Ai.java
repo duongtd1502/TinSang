@@ -28,7 +28,12 @@ final class Ai {
 
     private final Net net;
     private final Map<String, String> keys = new LinkedHashMap<>();
-    String used = "";
+    volatile String used = "";
+    /** Model vừa hỏng trong lần chạy này: các lượt sau bỏ qua cho đỡ mất công chờ. */
+    private final java.util.Set<String> skip = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private long tokens;
+    synchronized long tokens() { return tokens; }
+    private synchronized void spent(long n) { tokens += n; }
     /** @param keys khóa theo hãng, hãng nào đứng trước được gọi trước */
     Ai(Net net, Map<String, String> keys) { this.net = net; for (Map.Entry<String, String> e : keys.entrySet()) if (!e.getValue().isEmpty()) this.keys.put(e.getKey(), e.getValue()); }
 
@@ -38,8 +43,13 @@ final class Ai {
         for (int round = 0; round < 2; round++) {
             boolean busy = false;
             errors.clear();
+            int left = 0;
+            for (String p : keys.keySet()) for (String m : models(p)) if (!skip.contains(m)) left++;
+            if (left == 0) skip.clear();
             for (String p : keys.keySet()) {
                 for (String model : models(p)) {
+                    if (skip.contains(model)) continue;
+                    long from = System.nanoTime();
                     try {
                         JSONObject o = json(call(p, model, keys.get(p), prompt));
                         used = name(p);
@@ -47,16 +57,22 @@ final class Ai {
                     } catch (InterruptedIOException e) {
                         if (Thread.currentThread().isInterrupted()) throw e;
                         errors.add(name(p) + ": quá lâu không trả lời");
+                        skip.add(model);
+                        Trace.add("AI " + model + ": quá thời gian chờ sau " + Trace.sec(from));
                     } catch (Failed e) {
                         errors.add(name(p) + ": " + e.getMessage());
                         busy |= e.busy;
-                        if (e.badKey) break;
+                        Trace.add("AI " + model + ": lỗi sau " + Trace.sec(from) + ", " + e.getMessage());
+                        if (!e.busy) skip.add(model);
+                        if (e.badKey) { skip.addAll(java.util.Arrays.asList(models(p))); break; }
                     } catch (IOException e) {
                         errors.add(name(p) + ": " + (e.getMessage() == null ? "lỗi mạng" : e.getMessage()));
+                        Trace.add("AI " + model + ": lỗi sau " + Trace.sec(from) + ", " + Trace.why(e));
                     }
                 }
             }
             if (!busy || round == 1) break;
+            Trace.add("AI: hết lượt hoặc máy chủ bận, nghỉ " + WAIT / 1000 + "s rồi thử lại");
             net.pause(WAIT); // gói miễn phí giới hạn số lượt mỗi phút
         }
         throw new IOException(String.join("\n", new java.util.LinkedHashSet<>(errors)));
@@ -71,7 +87,8 @@ final class Ai {
                 url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
                 h.put("x-goog-api-key", key);
                 b.put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))));
-                b.put("generationConfig", new JSONObject().put("responseMimeType", "application/json"));
+                b.put("generationConfig", new JSONObject().put("responseMimeType", "application/json")
+                    .put("thinkingConfig", new JSONObject().put("thinkingLevel", "low"))); // mặc định là medium, chậm hơn nhiều mà tóm tắt tin không cần
             } else {
                 JSONArray msg = new JSONArray().put(new JSONObject().put("role", "user").put("content", prompt));
                 b.put("model", model).put("messages", msg);
@@ -86,9 +103,11 @@ final class Ai {
                     b.put("response_format", new JSONObject().put("type", "json_object"));
                 }
             }
+            long from = System.nanoTime();
             Net.Reply r = net.post(url, h, b.toString());
             if (r.code != 200) throw failure(r);
             JSONObject o = new JSONObject(r.body);
+            usage(p, model, o, prompt.length(), Trace.sec(from));
             StringBuilder t = new StringBuilder();
             if (p.equals(OPENAI)) t.append(o.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content"));
             else {
@@ -97,6 +116,14 @@ final class Ai {
             }
             return t.toString();
         } catch (JSONException e) { throw new Failed("trả lời không đúng dạng", false, false); }
+    }
+    private void usage(String p, String model, JSONObject o, int chars, String took) {
+        JSONObject u = o.optJSONObject(p.equals(GEMINI) ? "usageMetadata" : "usage");
+        if (u == null) u = new JSONObject();
+        long in = u.optLong(p.equals(GEMINI) ? "promptTokenCount" : p.equals(CLAUDE) ? "input_tokens" : "prompt_tokens");
+        long out = u.optLong(p.equals(GEMINI) ? "candidatesTokenCount" : p.equals(CLAUDE) ? "output_tokens" : "completion_tokens"), think = u.optLong("thoughtsTokenCount");
+        spent(in + out + think);
+        Trace.add("AI " + model + ": xong sau " + took + ", gửi " + chars + " ký tự, token vào " + in + ", nghĩ " + think + ", ra " + out);
     }
     private static Failed failure(Net.Reply r) {
         String m = "";

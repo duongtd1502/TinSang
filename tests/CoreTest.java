@@ -59,12 +59,13 @@ public class CoreTest {
         }
         public Reply post(String url, Map<String, String> h, String body) {
             String who = url.contains("google") ? "gemini" : url.contains("anthropic") ? "claude" : "openai";
-            calls.add(who);
+            synchronized (this) { calls.add(who); }
             Deque<Reply> q = script.get(who);
             if (q != null && !q.isEmpty()) return q.size() > 1 ? q.poll() : q.peek();
             JSONObject b = new JSONObject(body);
             String prompt = who.equals("gemini") ? b.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text") : b.getJSONArray("messages").getJSONObject(0).getString("content");
-            prompts.add(prompt);
+            synchronized (this) { prompts.add(prompt); }
+            if (who.equals("gemini")) eq("low", b.getJSONObject("generationConfig").getJSONObject("thinkingConfig").getString("thinkingLevel"), "Gemini nghĩ ít");
             String out;
             if (prompt.startsWith("Bạn là biên tập")) out = "{\"vn\":[\"vn3\",\"vn3\",\"vn999\",\"vn1\"],\"tg\":[\"tg2\"],\"cn\":\"hỏng\",\"bd\":[\"bd10\",\"bd11\",\"bd12\",\"bd13\"]}";
             else {
@@ -105,7 +106,7 @@ public class CoreTest {
             for (int i = 9; i < 12; i++) united |= Integer.parseInt(a.getJSONObject(i).getString("id").substring(2)) <= 3;
             ok(united, "phải có tin Man United");
             ok(d.getJSONArray("broken").toString().contains("TechCrunch"), "báo nguồn hỏng");
-            ok(f.prompts.get(1).contains("Đoạn 0 của bài") && f.prompts.get(1).contains("kỹ sư"), "đưa bài gốc cho AI");
+            for (int i = 1; i < 3; i++) ok(f.prompts.get(i).contains("Đoạn 0 của bài") && f.prompts.get(i).contains("kỹ sư"), "đưa bài gốc cho AI");
         }
         Fake f = new Fake();
         Set<String> seen = new HashSet<>();
@@ -130,9 +131,21 @@ public class CoreTest {
         f = new Fake().say("gemini", 429, quota);
         try { new Ai(f, keys("gemini")).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().equals("Gemini: hết lượt gọi (429)"), e.getMessage()); }
         eq(1, f.paused, "chờ một lần rồi thử lại"); eq(6, f.calls.size(), "hai vòng, ba model");
+        f = new Fake().say("gemini", 404, "{}"); Ai two = new Ai(f, keys("gemini", "claude")); f.say("claude", 200, Fake.wrap("claude", "{}"));
+        two.ask("x"); two.ask("x"); eq(5, f.calls.size(), "lượt sau bỏ qua model đã hỏng");
         f = new Fake().say("claude", 200, "<html>");
         try { new Ai(f, keys("claude")).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().contains("không đúng dạng"), e.getMessage()); }
         try { new Ai(new Fake(), new HashMap<>()).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().contains("Chưa có khóa"), e.getMessage()); }
     }
-    public static void main(String[] a) throws Exception { text(); whole(); fallback(); System.out.println("Phần lõi: đạt"); }
+    static void trace() throws Exception {
+        List<String> l = Collections.synchronizedList(new ArrayList<>());
+        Trace.sink = l::add;
+        make(new Fake().say("gemini", 401, "{\"error\":{\"message\":\"Incorrect API key provided: sk-abc12***xyz AIzaSyD_1234567\"}}"), new HashSet<>(), "gemini", "claude");
+        Trace.sink = null;
+        String all = String.join("\n", l);
+        ok(all.contains("RSS VnExpress") && all.contains("AI claude-haiku-5-5: xong") && all.contains("Bài vn3"), "nhật ký đủ bước");
+        ok(!all.contains("sk-abc") && !all.contains("AIza") && !all.contains("khoa-"), "nhật ký không lộ khóa");
+        for (String s : l) ok(!s.contains("\n") && s.length() < 600, "mỗi việc một dòng");
+    }
+    public static void main(String[] a) throws Exception { text(); whole(); fallback(); trace(); System.out.println("Phần lõi: đạt"); }
 }

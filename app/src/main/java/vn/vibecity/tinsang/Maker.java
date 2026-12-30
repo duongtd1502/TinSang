@@ -20,7 +20,7 @@ import org.json.JSONObject;
 /** Làm một tờ tin: RSS → AI chọn tin → đọc bài gốc → AI tóm tắt. */
 final class Maker {
     interface Progress { void at(String step); }
-    private static final int CANDIDATES = 30, READ = 6, ENOUGH = 400, BODY = 5000;
+    private static final int CANDIDATES = 24, READ = 5, ENOUGH = 400, BODY = 4000;
     static final String UNKNOWN = "Chưa rõ, bài gốc không nêu.";
 
     private final Net net; private final Ai ai; private final Progress progress;
@@ -30,7 +30,12 @@ final class Maker {
         progress.at("Đang lấy tin từ các báo");
         List<Callable<List<Text.Item>>> jobs = new ArrayList<>();
         for (News.Topic t : News.TOPICS) for (News.Feed f : t.feeds) jobs.add(() -> {
-            try { return Text.feed(net.get(f.url, 3000000)); } catch (IOException e) { return new ArrayList<>(); }
+            long from = System.nanoTime();
+            try {
+                List<Text.Item> l = Text.feed(net.get(f.url, 3000000));
+                Trace.add("RSS " + f.source + ", " + t.name + ": " + l.size() + " tin, " + Trace.sec(from));
+                return l;
+            } catch (IOException e) { Trace.add("RSS " + f.source + ", " + t.name + ": lỗi sau " + Trace.sec(from) + ", " + Trace.why(e)); return new ArrayList<>(); }
         });
         List<List<Text.Item>> got = together(jobs);
         JSONArray broken = new JSONArray();
@@ -43,6 +48,7 @@ final class Maker {
             List<News.Candidate> c = News.pick(t, feeds, urls, now, CANDIDATES);
             for (News.Candidate x : c) urls.add(x.url);
             pool.put(t.id, c);
+            Trace.add("Lọc " + t.name + ": còn " + c.size() + " tin để AI chọn");
             found += c.size();
         }
         if (found == 0) throw new IOException("Không lấy được tin từ báo nào. Hãy xem lại kết nối mạng.");
@@ -51,17 +57,26 @@ final class Maker {
         Map<String, List<News.Candidate>> ranked = rank(pool, ai.ask(choosePrompt(pool)));
 
         progress.at("Đang đọc bài gốc");
-        List<Callable<List<News.Candidate>>> reads = new ArrayList<>();
-        for (News.Topic t : News.TOPICS) reads.add(() -> read(ranked.get(t.id)));
+        List<Callable<Boolean>> reads = new ArrayList<>();
+        for (List<News.Candidate> l : ranked.values()) for (News.Candidate c : l.subList(0, Math.min(READ, l.size()))) reads.add(() -> { fetch(c); return true; });
+        together(reads);
         List<News.Candidate> chosen = new ArrayList<>();
-        for (List<News.Candidate> l : together(reads)) chosen.addAll(l);
+        for (List<News.Candidate> l : ranked.values()) chosen.addAll(best(l));
         progress.at("AI đang tóm tắt");
         JSONArray items = new JSONArray();
         int half = (chosen.size() + 1) / 2;
+        List<List<News.Candidate>> parts = new ArrayList<>();
+        List<Callable<JSONObject>> asks = new ArrayList<>();
         for (int from = 0; from < chosen.size(); from += half) {
             List<News.Candidate> part = chosen.subList(from, Math.min(from + half, chosen.size()));
+            parts.add(part);
+            asks.add(() -> ai.ask(sumPrompt(part, about)));
+        }
+        List<JSONObject> answers = together(asks);
+        for (int n = 0; n < parts.size(); n++) {
+            List<News.Candidate> part = parts.get(n);
             Map<String, JSONObject> done = new HashMap<>();
-            JSONArray a = ai.ask(sumPrompt(part, about)).optJSONArray("items");
+            JSONArray a = answers.get(n).optJSONArray("items");
             for (int i = 0; a != null && i < a.length(); i++) if (a.optJSONObject(i) != null) done.put(a.getJSONObject(i).optString("id"), a.getJSONObject(i));
             for (News.Candidate c : part) items.put(item(c, done.get(c.id)));
         }
@@ -70,13 +85,13 @@ final class Maker {
 
     /** Chạy nhiều việc cùng lúc cho nhanh, trả kết quả đúng thứ tự. */
     private static <T> List<T> together(List<Callable<T>> jobs) throws IOException {
-        ExecutorService pool = Executors.newFixedThreadPool(5);
+        ExecutorService pool = Executors.newFixedThreadPool(10);
         try {
             List<T> out = new ArrayList<>();
             for (Future<T> f : pool.invokeAll(jobs)) out.add(f.get());
             return out;
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new java.io.InterruptedIOException("Đã dừng"); }
-        catch (ExecutionException e) { throw new IOException("Có lỗi khi đọc tin", e); }
+        catch (ExecutionException e) { if (e.getCause() instanceof IOException) throw (IOException) e.getCause(); throw new IOException("Có lỗi khi đọc tin", e); }
         finally { pool.shutdownNow(); }
     }
 
@@ -93,15 +108,21 @@ final class Maker {
     private static String or(String a, String b) { return a.isEmpty() ? b : a; }
     private static String field(JSONObject o, String k, int max) { return o.isNull(k) ? "" : Text.clip(Text.plain(o.optString(k)), max); }
 
-    /** Đọc bài theo thứ tự AI xếp; bài không đọc được thì nhường chỗ cho bài kế, thiếu mới dùng lại. */
-    private List<News.Candidate> read(List<News.Candidate> list) {
+    private void fetch(News.Candidate c) {
+        long from = System.nanoTime();
+        String note;
+        try {
+            String html = net.get(c.url, 3000000);
+            c.body = Text.article(html, BODY);
+            note = html.length() / 1000 + " nghìn ký tự HTML, lấy được " + c.body.length() + " ký tự" + (c.body.length() < ENOUGH ? " (QUÁ ÍT)" : "");
+        } catch (IOException e) { c.body = ""; note = "lỗi " + Trace.why(e); }
+        Trace.add("Bài " + c.id + " " + c.source + ": " + Trace.sec(from) + ", " + note + ", " + c.url);
+    }
+    /** Lấy 3 bài đầu theo thứ tự AI xếp; bài không đọc được thì nhường chỗ cho bài kế, thiếu mới dùng lại. */
+    private static List<News.Candidate> best(List<News.Candidate> list) {
         List<News.Candidate> full = new ArrayList<>(), thin = new ArrayList<>();
-        for (News.Candidate c : list.subList(0, Math.min(READ, list.size()))) {
-            if (full.size() == News.PER_TOPIC) break;
-            try { c.body = Text.article(net.get(c.url, 3000000), BODY); }
-            catch (IOException e) { c.body = ""; }
-            (c.body.length() >= ENOUGH ? full : thin).add(c);
-        }
+        for (News.Candidate c : list.subList(0, Math.min(READ, list.size()))) (c.body.length() >= ENOUGH ? full : thin).add(c);
+        while (full.size() > News.PER_TOPIC) full.remove(full.size() - 1);
         while (full.size() < News.PER_TOPIC && !thin.isEmpty()) full.add(thin.remove(0));
         full.sort((a, b) -> Integer.compare(list.indexOf(a), list.indexOf(b)));
         return full;

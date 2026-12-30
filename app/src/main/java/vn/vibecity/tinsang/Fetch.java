@@ -26,7 +26,9 @@ public class Fetch extends JobService {
     static volatile Runnable listener;
     private volatile Thread worker;
 
-    private static void tell(String s) { step = s; Runnable l = listener; if (l != null) l.run(); }
+    /** Lúc bắt đầu, để giao diện đếm giây. */
+    static volatile long began;
+    private static void tell(String s) { step = s; if (!s.isEmpty()) Trace.add("Bước: " + s); Runnable l = listener; if (l != null) l.run(); }
     static boolean due(Context c) { return Prefs.ready(c) && !Days.has(c, Days.today()) && LocalTime.now().toSecondOfDay() >= Prefs.minute(c) * 60; }
 
     static boolean triesLeft(Context c) { return !Days.today().equals(Prefs.of(c).getString("tryDay", "")) || Prefs.of(c).getInt("tries", 0) < TRIES; }
@@ -34,6 +36,8 @@ public class Fetch extends JobService {
     static void now(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (!step.isEmpty() || js.getPendingJob(JOB) != null) return;
+        Logs.start(c);
+        Prefs.of(c).edit().putLong("asked", System.currentTimeMillis()).apply();
         ComponentName me = new ComponentName(c, Fetch.class);
         if (Build.VERSION.SDK_INT >= 31 && js.schedule(new JobInfo.Builder(JOB, me).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS) return;
         js.schedule(new JobInfo.Builder(JOB, me).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
@@ -52,26 +56,42 @@ public class Fetch extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters p) {
+        Logs.start(this);
         Thread t = new Thread(() -> { work(); jobFinished(p, false); }, "tin-sang");
         worker = t;
         t.start();
         return true;
     }
     @Override public boolean onStopJob(JobParameters p) {
+        Trace.add("ANDROID DỪNG VIỆC LẤY TIN" + (Build.VERSION.SDK_INT >= 31 ? ", mã lý do " + p.getStopReason() : ""));
         Thread t = worker;
         if (t != null) t.interrupt();
         return !Days.has(this, Days.today());
     }
+    private String network() {
+        android.net.ConnectivityManager m = getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities n = m.getNetworkCapabilities(m.getActiveNetwork());
+        return n == null ? "không có" : (n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? "Wi-Fi" : n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ? "di động" : "khác")
+            + (n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) ? " qua VPN" : "");
+    }
     private void work() {
         String today = Days.today(), error = "";
         if (Days.has(this, today)) return;
+        long from = System.nanoTime();
+        Ai ai = null;
         try {
+            began = System.currentTimeMillis();
             tell("Đang chuẩn bị");
+            Trace.add("=== LẤY TIN, app " + BuildConfig.VERSION_NAME + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ", mạng " + network() + ", pin " + (getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()) ? "không hạn chế" : "có tối ưu"));
+            Trace.add("Android cho chạy sau " + (began - Prefs.of(this).getLong("asked", began)) / 1000 + "s kể từ lúc yêu cầu");
             Net net = new Http();
-            Days.save(this, new Maker(net, new Ai(net, Prefs.keys(this)), Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis()));
+            ai = new Ai(net, Prefs.keys(this));
+            Days.save(this, new Maker(net, ai, Fetch::tell).make(today, Prefs.about(this), Days.recentUrls(this), System.currentTimeMillis()));
         } catch (IOException | JSONException | RuntimeException e) {
             error = Thread.currentThread().isInterrupted() ? "Máy đã tạm dừng việc lấy tin. App sẽ thử lại." : e instanceof IOException && e.getMessage() != null ? e.getMessage() : "Có lỗi khi làm tờ tin (" + e.getClass().getSimpleName() + ").";
+            Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
         }
+        Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + (ai == null ? 0 : ai.tokens()) + " token");
         android.content.SharedPreferences s = Prefs.of(this);
         int tries = today.equals(s.getString("tryDay", "")) ? s.getInt("tries", 0) + 1 : 1;
         s.edit().putString("error", error).putString("tryDay", today).putInt("tries", tries).apply();

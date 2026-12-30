@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Logs.start(this);
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.paper));
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
@@ -104,7 +105,7 @@ public class MainActivity extends Activity {
         try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException e) { throw new IllegalStateException(e); }
         return o;
     }
-    private void state() { send("state", obj("step", Fetch.step, "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
+    private void state() { send("state", obj("step", Fetch.step, "began", Fetch.began, "error", Prefs.of(this).getString("error", ""), "ready", Prefs.ready(this))); }
     private void go(Intent i) { runOnUiThread(() -> { try { startActivity(i); } catch (ActivityNotFoundException e) { send("message", obj("message", "Máy không có ứng dụng để mở mục này")); } }); }
 
     final class Bridge {
@@ -168,10 +169,19 @@ public class MainActivity extends Activity {
                 k.put(provider, Prefs.api(MainActivity.this, provider));
                 String m = Ai.name(provider) + " chạy tốt.";
                 boolean ok = true;
+                Trace.add("Thử khóa " + Ai.name(provider));
                 try { new Ai(new Http() { @Override public void pause(long ms) { } }, k).ask("Trả về đúng JSON này: {\"ok\":true}"); }
                 catch (java.io.IOException e) { ok = false; m = e.getMessage() == null ? "Lỗi mạng" : e.getMessage(); }
                 send("tested", obj("id", provider, "ok", ok, "message", m));
             });
+        }
+        @JavascriptInterface public String logs() { return Logs.read(MainActivity.this); }
+        @JavascriptInterface public void clearLogs() { Logs.clear(MainActivity.this); }
+        @JavascriptInterface public void log(String s) { Trace.add("Giao diện: " + Text.clip(s, 400)); }
+        private String report(String note) { return "Góp ý cho app Tin Sáng " + BuildConfig.VERSION_NAME + ":\n" + (note.trim().isEmpty() ? "(không ghi)" : note.trim()) + "\n\nNhật ký:\n" + Logs.read(MainActivity.this); }
+        @JavascriptInterface public void shareLogs(String note) { go(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Nhật ký Tin Sáng").putExtra(Intent.EXTRA_TEXT, report(note)), "Gửi nhật ký")); }
+        @JavascriptInterface public void copyLogs(String note) {
+            runOnUiThread(() -> { getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Nhật ký Tin Sáng", report(note))); send("message", obj("message", "Đã chép. Dán vào khung chat để gửi.")); });
         }
         @JavascriptInterface public void pinWidget() {
             runOnUiThread(() -> {

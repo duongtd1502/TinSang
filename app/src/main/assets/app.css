@@ -73,6 +73,7 @@ button:disabled{cursor:default}
 .keyhead{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
 .set .keyhead label{margin:0}
 .set .keyhead+input{margin-top:0}
+.log{margin:14px 0 20px;padding:12px;border-radius:14px;background:#F3F6F4;font:12px/1.55 monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .row{display:flex;gap:8px;margin-top:8px}
 .row .btn{flex:1}
 .btn{min-height:48px;padding:8px 16px;border-radius:14px;background:var(--tint);color:var(--green);font-weight:600;font-size:15px;text-align:center}

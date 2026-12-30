@@ -9,7 +9,8 @@ const ICON = {
 // Trang tạo khóa API của từng hãng; mở bằng trình duyệt của máy
 const KEY_PAGE = { gemini: 'https://aistudio.google.com/apikey', claude: 'https://platform.claude.com/settings/keys', openai: 'https://platform.openai.com/api-keys' };
 const topics = JSON.parse(N.topics()), info = JSON.parse(N.info());
-let state = { step: '', error: '', ready: false }, days = [], day = null, screen = { name: 'today' }, tested = {}, update = null;
+let state = { step: '', error: '', ready: false }, days = [], day = null, screen = { name: 'today' }, tested = {}, update = null, feedback = '';
+window.addEventListener('error', e => N.log(e.message + ' dòng ' + e.lineno));
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -50,11 +51,13 @@ function draw(keep) {
   const b = $view.querySelector('.body');
   if (b) b.scrollTop = top;
 }
+const clock = () => { const s = Math.max(0, Math.round((Date.now() - (state.began || Date.now())) / 1000)); return s < 60 ? s + ' giây' : Math.floor(s / 60) + ' phút ' + s % 60 + ' giây'; };
+setInterval(() => { const e = document.getElementById('clock'); if (e) e.textContent = clock(); }, 1000);
 /** Khung báo đang lấy tin hoặc lỗi; chỉ hiện khi tờ hôm nay chưa có. */
 function status() {
   if (days.some(d => d.date === today())) return null;
-  if (state.step) return h('div', { class: 'note', 'aria-live': 'polite' }, state.step + '… Thường mất một đến ba phút, cứ làm việc khác cũng được.');
-  if (state.error) return h('div', { class: 'note bad' }, 'Chưa làm được tờ hôm nay.\n' + state.error);
+  if (state.step) return h('div', { class: 'note' }, h('span', { 'aria-live': 'polite' }, state.step + '…'), ' ', h('span', { id: 'clock' }, clock()), '\nCứ làm việc khác cũng được.');
+  if (state.error) return h('div', { class: 'note bad' }, 'Chưa làm được tờ hôm nay.\n' + state.error, h('button', { class: 'src', style: 'display:block', onclick: () => go('log') }, 'Xem nhật ký'));
   return null;
 }
 
@@ -127,6 +130,16 @@ const SCREENS = {
           h('dl', {}, topics.map(t => { const i = d.items.find(q => q.topic === t.id); return i ? [h('dt', {}, t.name), h('dd', {}, i.title)] : null; }).flat()))),
       d && h('div', { class: 'foot' }, h('button', { class: 'big', onclick: () => go('today', { date: sel }) }, 'Mở đủ ' + d.items.length + ' tin')));
   },
+  log() {
+    const text = N.logs();
+    return h('div', { class: 'page' }, bar(icon(ICON.back, 'Về Cài đặt', () => go('settings')), h('h1', {}, 'Nhật ký và góp ý')),
+      h('div', { class: 'body' }, h('section', { class: 'set' },
+        h('label', { for: 'fb', style: 'margin-top:0' }, 'Bạn thấy gì chưa ổn?'), h('textarea', { id: 'fb', maxLength: 2000, value: feedback, placeholder: 'Ví dụ: tin Thế giới số 2 tóm tắt sai', oninput: e => { feedback = e.target.value; } }),
+        h('p', { class: 'soft', style: 'margin-top:6px' }, 'Nhật ký có tên máy, đường dẫn bài báo và lỗi; không có khóa API. Chỉ gửi đi khi bạn bấm.'),
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => N.copyLogs(feedback) }, 'Chép'), h('button', { class: 'btn', disabled: !text, onclick: () => { N.clearLogs(); go('log'); } }, 'Xóa nhật ký')),
+        h('pre', { class: 'log' }, text || 'Chưa có gì. Hãy lấy tin một lần rồi quay lại đây.'))),
+      h('div', { class: 'foot' }, h('button', { class: 'big', onclick: () => N.shareLogs(feedback) }, 'Gửi góp ý kèm nhật ký')));
+  },
   settings() {
     const s = JSON.parse(N.settings()), time = pad(Math.floor(s.minute / 60)) + ':' + pad(s.minute % 60);
     const save = (p, input) => {
@@ -152,6 +165,7 @@ const SCREENS = {
           h('p', { class: 'soft', style: 'margin-top:6px' }, 'AI dùng để viết phần “Ảnh hưởng gì tới mình?”. Nội dung này được gửi cho hãng AI, đừng ghi thông tin riêng tư.'),
           h('button', { class: 'btn w', onclick: () => N.pinWidget() }, 'Thêm widget ra màn hình chính')),
         h('section', { class: 'set' }, h('h2', {}, 'Nguồn tin'), topics.map(t => h('p', { style: 'margin-top:6px' }, h('strong', { style: 'font-weight:600' }, t.name + ': '), t.feeds.join(', ')))),
+        h('section', { class: 'set' }, h('h2', {}, 'Nhật ký và góp ý'), h('p', { class: 'soft' }, 'Ghi lại từng bước lấy tin và thời gian, để tìm chỗ chậm hoặc lỗi.'), h('button', { class: 'btn w', onclick: () => go('log') }, 'Mở nhật ký')),
         h('section', { class: 'set', style: 'padding-bottom:28px' }, h('h2', {}, 'Phiên bản ' + info.version + (info.trial ? ' (bản thử)' : '')),
           info.trial ? h('p', { class: 'soft' }, 'Bản thử không tự cập nhật.') : [
             update && update.name ? h('p', {}, 'Có bản ' + update.name + '. ' + (update.notes || '')) : null, update && update.message ? h('p', { class: 'res' }, update.message) : null,
@@ -186,6 +200,7 @@ function drawSettings() {
 window.onBack = () => {
   if (screen.name === 'today' && (!screen.date || !days.length || screen.date === days[days.length - 1].date)) return false;
   if (screen.name === 'story') go('today', { date: screen.date });
+  else if (screen.name === 'log') go('settings');
   else if (screen.name === 'today') go('calendar', { sel: screen.date });
   else go('today');
   return true;

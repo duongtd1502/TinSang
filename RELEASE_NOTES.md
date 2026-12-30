@@ -1,1 +1,3 @@
-- Thêm nút Lấy khóa: chạm là mở thẳng trang tạo khóa API của Gemini, Claude và ChatGPT.
+- Lấy tin nhanh hơn: Gemini bớt thời gian suy nghĩ, đọc các bài báo cùng lúc, trang nào quá chậm thì bỏ qua.
+- Thêm Nhật ký và góp ý trong Cài đặt: đo thời gian từng bước, bấm một nút để gửi hoặc chép.
+- Hiện số giây khi đang lấy tin.
