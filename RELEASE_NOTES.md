@@ -1,1 +1,1 @@
-- Widget kéo giãn tùy ý từ 4x2 đến 4x6, hiện nhiều tin hơn và cuộn được để xem đủ 12 tin. Tin chưa đọc đứng trước.
+- Cài đặt làm lại theo kiểu iOS: gọn thành 4 nhóm, mỗi AI có trang riêng để nhập khóa, thử khóa, xem hạn mức và chọn làm AI chính.

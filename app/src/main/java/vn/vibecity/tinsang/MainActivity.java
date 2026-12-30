@@ -72,6 +72,21 @@ public class MainActivity extends Activity {
         if (b == null) take(getIntent());
         web.loadUrl("file:///android_asset/index.html");
     }
+    /** Biểu tượng tối trên nền sáng, để giờ và pin luôn đọc được. */
+    @SuppressWarnings("deprecation") private void darkIcons(boolean status, boolean nav) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController w = getWindow().getInsetsController();
+            if (w == null) return;
+            int s = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS, n = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            w.setSystemBarsAppearance((status ? s : 0) | (nav ? n : 0), s | n);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility((status ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0) | (nav ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0));
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(getColor(status ? R.color.group : nav ? R.color.red : R.color.green));
+            getWindow().setNavigationBarColor(getColor(status ? R.color.group : nav ? R.color.paper : R.color.green));
+        }
+    }
     private static void size(View v, int h) { if (v.getLayoutParams().height != h) { v.getLayoutParams().height = h; v.requestLayout(); } }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); if (ready) sendTarget(); }
     @Override protected void onStart() {
@@ -137,8 +152,14 @@ public class MainActivity extends Activity {
             work.execute(() -> { try { Days.markRead(MainActivity.this, date, id); Widget.refresh(MainActivity.this); } catch (java.io.IOException | JSONException e) { send("message", obj("message", "Chưa lưu được tin đã đọc")); } });
         }
         @JavascriptInterface public void open(String url) { if (url.startsWith("https://")) go(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); }
-        @JavascriptInterface public void bar(boolean green) {
-            runOnUiThread(() -> { top.setBackgroundColor(getColor(green ? R.color.green : R.color.red)); bottom.setBackgroundColor(getColor(green ? R.color.green : R.color.paper)); });
+        /** Màu hai dải trên dưới: red khi đọc tin, green khi đọc xong, light cho Cài đặt. */
+        @JavascriptInterface public void bar(String kind) {
+            boolean light = kind.equals("light"), green = kind.equals("green");
+            runOnUiThread(() -> {
+                top.setBackgroundColor(getColor(light ? R.color.group : green ? R.color.green : R.color.red));
+                bottom.setBackgroundColor(getColor(light ? R.color.group : green ? R.color.green : R.color.paper));
+                darkIcons(light, !green);
+            });
         }
         @JavascriptInterface public void fetch() {
             Prefs.of(MainActivity.this).edit().putString("error", "").putInt("tries", 0).apply();

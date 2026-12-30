@@ -1,5 +1,6 @@
 <resources>
     <color name="paper">#FFFFFF</color>
+    <color name="group">#F2F2F7</color>
     <color name="red">#C8322B</color>
     <color name="green">#0B5D43</color>
     <color name="ink">#12211B</color>
