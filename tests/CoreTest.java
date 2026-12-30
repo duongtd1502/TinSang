@@ -167,10 +167,25 @@ public class CoreTest {
         f = new Fake().say("gemini", 404, "{}").say("gemini", 200, Fake.wrap("gemini", "{\"tc\":[]}"));
         new Ai(f, keys("gemini")).ask("x"); eq(2, f.calls.size(), "model cũ thì thử model kế");
         f = new Fake().say("gemini", 429, quota);
-        try { new Ai(f, keys("gemini")).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().equals("Gemini: hết lượt gọi (429)"), e.getMessage()); }
-        eq(1, f.paused, "chờ một lần rồi thử lại"); eq(6, f.calls.size(), "hai vòng, ba model");
+        try { new Ai(f, keys("gemini")).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().startsWith("Gemini: hết lượt gọi (429)\nNhập thêm khóa"), e.getMessage()); }
+        eq(2, f.paused, "chờ hai lần rồi thử lại"); eq(12, f.calls.size(), "ba vòng, bốn model");
+        // Hai model đầu bận, model thứ ba chạy: lần gọi sau vào thẳng model đang chạy được
+        String busy = "{\"error\":{\"message\":\"high demand\"}}", good = Fake.wrap("gemini", "{\"ok\":1}");
+        f = new Fake().say("gemini", 503, busy).say("gemini", 503, busy).say("gemini", 200, good);
+        List<String> log = Collections.synchronizedList(new ArrayList<>()); Trace.sink = log::add;
+        Ai mem = new Ai(f, keys("gemini")); mem.ask("x"); eq(3, f.calls.size(), "model thứ ba trả lời"); mem.ask("x"); eq(4, f.calls.size(), "lần sau gọi một phát ăn ngay");
+        ok(log.get(log.size() - 1).startsWith("AI gemini-3.5-flash-lite: xong"), "đúng model"); eq(2, mem.tired.size(), "nhớ hai model bận");
+        Ai next = new Ai(f, keys("gemini")); next.tired.putAll(mem.tired); next.ask("x"); ok(log.get(log.size() - 1).startsWith("AI gemini-3.5-flash-lite: xong"), "lần chạy sau vẫn nhớ");
+        next.tired.replaceAll((k, v) -> 1L); next.ask("x"); ok(log.get(log.size() - 1).startsWith("AI gemini-3.8-flash: xong"), "hết hạn thì thử lại model tốt nhất"); ok(!next.tired.containsKey("gemini-3.8-flash"), "chạy được thì bỏ dấu bận");
+        Trace.sink = null;
+        // Một nửa phần tóm tắt lỗi: vẫn có đủ tin, nửa lỗi dùng mô tả của báo
+        f = new Fake() { @Override public Reply post(String u, Map<String, String> h, String body) { return body.contains("=== id: tc1 ") ? new Reply(503, "{}") : super.post(u, h, body); } };
+        JSONArray half = make(f, new HashSet<>(), "gemini").getJSONArray("items"); int raw = 0; for (int i = 0; i < half.length(); i++) if (half.getJSONObject(i).getBoolean("raw")) raw++;
+        eq(12, half.length(), "không bỏ cả lượt"); eq(6, raw, "nửa chưa tóm tắt"); ok(half.getJSONObject(0).getString("what").startsWith("Mô tả"), "dùng mô tả của báo");
+        f = new Fake() { @Override public Reply post(String u, Map<String, String> h, String body) { return body.contains("=== id: ") ? new Reply(503, "{}") : super.post(u, h, body); } };
+        try { make(f, new HashSet<>(), "gemini"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().contains("503"), "lỗi cả hai nửa thì báo"); }
         f = new Fake().say("gemini", 404, "{}"); Ai two = new Ai(f, keys("gemini", "claude")); f.say("claude", 200, Fake.wrap("claude", "{}"));
-        two.ask("x"); two.ask("x"); eq(5, f.calls.size(), "lượt sau bỏ qua model đã hỏng");
+        two.ask("x"); two.ask("x"); eq(6, f.calls.size(), "lượt sau bỏ qua model đã hỏng");
         f = new Fake().say("claude", 200, "<html>");
         try { new Ai(f, keys("claude")).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().contains("không đúng dạng"), e.getMessage()); }
         try { new Ai(new Fake(), new HashMap<>()).ask("x"); ok(false, "phải lỗi"); } catch (IOException e) { ok(e.getMessage().contains("Chưa có khóa"), e.getMessage()); }

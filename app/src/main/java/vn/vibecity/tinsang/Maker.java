@@ -230,9 +230,17 @@ final class Maker {
         for (int from = 0; from < chosen.size(); from += half) {
             List<News.Candidate> part = chosen.subList(from, Math.min(from + half, chosen.size()));
             parts.add(part);
-            asks.add(() -> ai.ask(sumPrompt(part, about)));
+            // Một phần lỗi thì vẫn giữ phần kia, tin chưa tóm tắt dùng tạm mô tả của báo
+            asks.add(() -> {
+                try { return ai.ask(sumPrompt(part, about)); }
+                catch (IOException e) { if (Thread.currentThread().isInterrupted()) throw e; return new JSONObject().put("failed", String.valueOf(e.getMessage())); }
+            });
         }
         List<JSONObject> answers = together(asks);
+        int failed = 0;
+        for (JSONObject x : answers) if (x.has("failed")) failed++;
+        if (failed == answers.size()) throw new IOException(answers.get(0).getString("failed"));
+        if (failed > 0) Trace.add("Có phần chưa tóm tắt được, dùng tạm mô tả của báo");
         for (int n = 0; n < parts.size(); n++) {
             List<News.Candidate> part = parts.get(n);
             Map<String, JSONObject> done = new HashMap<>();
@@ -264,7 +272,7 @@ final class Maker {
             .put("what", ok ? what : c.desc.isEmpty() ? "AI chưa tóm tắt được tin này. Hãy mở bài gốc." : c.desc)
             .put("why", ok ? or(field(s, "why", 400), UNKNOWN) : "Chưa rõ, AI chưa tóm tắt được tin này.")
             .put("impact", ok ? or(field(s, "impact", 400), "Không ảnh hưởng trực tiếp.") : "Chưa rõ.")
-            .put("full", ok && c.body.length() >= ENOUGH);
+            .put("raw", !ok).put("full", ok && c.body.length() >= ENOUGH);
     }
     private static String or(String a, String b) { return a.isEmpty() ? b : a; }
     private static String field(JSONObject o, String k, int max) { return o.isNull(k) ? "" : Text.clip(Text.plain(o.optString(k)), max); }
@@ -315,7 +323,7 @@ final class Maker {
         + "Bỏ: chuyện nội bộ doanh nghiệp, kết quả kinh doanh, nhân sự, dự án, vĩ mô không chạm tới túi tiền cá nhân.\n"
         + "- ai, trí tuệ nhân tạo: model và công cụ mới, cách dùng, tác động tới việc làm, an toàn và quy định về AI. Bỏ: đồ công nghệ, khoa học, vũ trụ không nói về AI.\n"
         + "- cs, chính sách của Nhà nước ảnh hưởng trực tiếp tới người đọc: quy định, luật, nghị định, đề xuất làm họ phải làm theo, được hưởng, tốn tiền hoặc được tiền, như thuế, lương, bảo hiểm xã hội và y tế, giấy tờ, giao thông, nhà đất, học phí, ngày nghỉ. "
-        + "Bỏ: họp hành, ngoại giao, bổ nhiệm, khánh thành, vụ án, chính sách chỉ dành cho một địa phương hoặc ngành người đọc không thuộc về.\n"
+        + "Bỏ: vụ án, công an phá đường dây, xét xử, ô nhiễm, thời tiết, họp hành, ngoại giao, bổ nhiệm, khánh thành, bài bình luận chính trị, quy định riêng của địa phương khác nơi người đọc sống hoặc của ngành họ không làm.\n"
         + "- bd, bóng đá: CHỈ bóng đá Việt Nam (đội tuyển, câu lạc bộ, V-League) và Ngoại hạng Anh. Bỏ: giải khác, môn khác, chuyện đời tư cầu thủ.\n";
 
     static String choosePrompt(Map<String, List<News.Candidate>> pool, List<String> told, String about, List<String> bad) {
@@ -323,6 +331,7 @@ final class Maker {
             + "Người đọc: ").append(reader(about)).append(".\n").append(RULES)
             .append("Cách chọn:\n"
             + "- Chọn chặt: thà ít còn hơn lạc đề. Mỗi chủ đề tối đa 5 tin, quan trọng nhất đứng trước. Không có tin hợp thì để mảng rỗng.\n"
+            + "- Trước khi trả lời, soát lại từng tin chủ đề tc và cs: tin này khiến người đọc phải làm gì, được gì hoặc mất gì? Không trả lời được thì bỏ.\n"
             + "- Nhiều bài về cùng một sự việc, kể cả ở hai chủ đề: chỉ giữ một bài.\n"
             + "- Bỏ quảng cáo, tin câu khách, tin tâm sự, bài tổng hợp ảnh, trắc nghiệm.\n"
             + "- Tin đánh dấu [MU] là về Manchester United: nếu có tin đáng đọc thì xếp lên đầu, tối đa 2 tin trong 3 vị trí đầu, để còn chỗ cho bóng đá Việt Nam và các đội khác.\n"

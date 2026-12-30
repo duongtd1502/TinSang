@@ -96,12 +96,13 @@ public class Fetch extends JobService {
         now(c);
         return true;
     }
+    private Ai ai() { Ai a = new Ai(new Http(), Prefs.keys(this)); Prefs.loadTired(this, a); return a; }
     private Maker maker(Ai ai) { Maker m = new Maker(new Http(), ai, Fetch::tell); m.bad = Prefs.bad(this, "title"); return m; }
     private java.util.Set<String> seen(java.util.Set<String> s) { s.addAll(Prefs.bad(this, "url")); return s; }
     private void workRedo(String date, String turns) {
         long from = System.nanoTime();
         String error = "";
-        Ai ai = new Ai(new Http(), Prefs.keys(this));
+        Ai ai = ai();
         redoDate = date;
         doing = "redo";
         try {
@@ -134,6 +135,7 @@ public class Fetch extends JobService {
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
         }
         Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + ai.tokens() + " token");
+        Prefs.saveTired(this, ai);
         Prefs.of(this).edit().putString("redoError", error).putString("redoDate", date).apply();
         Widget.refresh(this);
         doing = "";
@@ -150,7 +152,7 @@ public class Fetch extends JobService {
     private void workPast(String date) {
         long from = System.nanoTime();
         String error = "";
-        Ai ai = new Ai(new Http(), Prefs.keys(this));
+        Ai ai = ai();
         doing = date;
         try {
             head("TẢI NGÀY CŨ " + date);
@@ -162,6 +164,7 @@ public class Fetch extends JobService {
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
         }
         Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + ai.tokens() + " token");
+        Prefs.saveTired(this, ai);
         Prefs.of(this).edit().putString("pastError", error).putString("pastDate", date).apply();
         Widget.refresh(this);
         tell("");
@@ -193,7 +196,7 @@ public class Fetch extends JobService {
         try {
             head("LẤY TIN " + Slots.NAME[turn].toUpperCase(java.util.Locale.ROOT));
             tell("Đang chuẩn bị");
-            ai = new Ai(new Http(), Prefs.keys(this));
+            ai = ai();
             if (trial) Trace.add("Đây là lần chạy thử, không lưu tin");
             JSONObject fresh = maker(ai).make(today, Prefs.about(this), seen(Days.recentUrls(this)), System.currentTimeMillis(), Days.load(this, today));
             if (!trial) Days.append(this, fresh, turn);
@@ -202,6 +205,7 @@ public class Fetch extends JobService {
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
         }
         Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + (ai == null ? 0 : ai.tokens()) + " token");
+        if (ai != null) Prefs.saveTired(this, ai);
         if (trial) { tell(""); doing = ""; return; }
         android.content.SharedPreferences s = Prefs.of(this);
         int tries = tryKey(turn).equals(s.getString("tryDay", "")) ? s.getInt("tries", 0) + 1 : 1;

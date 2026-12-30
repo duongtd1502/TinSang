@@ -186,7 +186,7 @@ const SCREENS = {
         h('section', {}, h('h2', {}, 'Chuyện gì?'), h('p', {}, i.what)),
         h('section', {}, h('h2', {}, 'Vì sao?'), h('p', {}, i.why)),
         h('section', { class: 'me' }, h('h2', {}, 'Ảnh hưởng gì tới mình?'), h('p', {}, i.impact), h('p', { class: 'soft', style: 'margin-top:4px' }, 'AI suy ra từ bài báo.')),
-        !i.full && h('p', { class: 'soft' }, 'App không đọc được toàn bài, chỉ dựa vào mô tả ngắn của báo. Nên mở bài gốc.'),
+        !i.full && h('p', { class: 'soft' }, i.raw ? 'Lúc lấy tin AI đang bận nên chưa tóm tắt tin này. Phần trên là mô tả ngắn của báo.' : 'App không đọc được toàn bài, chỉ dựa vào mô tả ngắn của báo. Nên mở bài gốc.'),
         h('button', { class: 'src', onclick: () => N.open(i.url) }, 'Mở bài gốc: ' + i.source + when))),
       h('div', { class: 'foot' }, h('button', { class: 'big', onclick: () => next ? go('story', { date: d.date, id: next.id, prev }) : prev ? go('today', { date: d.date, turn, prev }) : go('done', { date: d.date, turn }) }, next ? 'Tin tiếp theo' : prev ? 'Về danh sách' : 'Đọc xong'),
         !prev && h('button', { class: 'link', 'aria-pressed': String(!!i.bad), onclick: () => { i.bad = !i.bad; N.markBad(d.date, i.id, i.bad); draw(true); } }, i.bad ? 'AI sẽ tránh tin kiểu này. Hoàn tác' : 'Tin này không hợp với tôi')));

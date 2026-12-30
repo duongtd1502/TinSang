@@ -68,7 +68,7 @@ class Http implements Net {
         try {
             c.setInstanceFollowRedirects(false); // không để khóa API đi theo chuyển hướng sang nơi khác
             c.setConnectTimeout(15000);
-            c.setReadTimeout(90000);
+            c.setReadTimeout(60000);
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");

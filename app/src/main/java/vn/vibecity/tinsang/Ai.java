@@ -14,11 +14,14 @@ import org.json.JSONObject;
 final class Ai {
     static final String GEMINI = "gemini", CLAUDE = "claude", OPENAI = "openai";
     static final String[] ALL = {GEMINI, CLAUDE, OPENAI};
-    static final long WAIT = 40000;
+    /** Nghỉ giữa các vòng: máy chủ bận thường chỉ vài giây, còn gói miễn phí giới hạn số lượt mỗi phút. */
+    static final long[] WAIT = {8000, 40000};
+    /** Model vừa bận thì xếp cuối hàng trong chừng này, để lần sau gọi ngay model đang chạy được. */
+    static final long TIRED = 3 * 3600000L;
     static String name(String p) { return p.equals(GEMINI) ? "Gemini" : p.equals(CLAUDE) ? "Claude" : "ChatGPT"; }
     /** Tên model hay đổi. Khi hãng bỏ một model, app tự thử model kế tiếp trong danh sách. */
     static String[] models(String p) {
-        return p.equals(GEMINI) ? new String[]{"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"}
+        return p.equals(GEMINI) ? new String[]{"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"}
             : p.equals(CLAUDE) ? new String[]{"claude-haiku-5-5"} : new String[]{"gpt-6-luna", "gpt-5.4-mini"};
     }
     static final class Failed extends IOException {
@@ -31,6 +34,15 @@ final class Ai {
     volatile String used = "";
     /** Model vừa hỏng trong lần chạy này: các lượt sau bỏ qua cho đỡ mất công chờ. */
     private final java.util.Set<String> skip = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Model → lúc hết phải xếp cuối. Được lưu lại giữa các lần chạy. */
+    final Map<String, Long> tired = new java.util.concurrent.ConcurrentHashMap<>();
+    private List<String> order(String p) {
+        List<String> l = new ArrayList<>(java.util.Arrays.asList(models(p)));
+        long now = System.currentTimeMillis();
+        l.sort((a, b) -> Boolean.compare(tired.getOrDefault(a, 0L) > now, tired.getOrDefault(b, 0L) > now));
+        return l;
+    }
+    private void rest(String model) { tired.put(model, System.currentTimeMillis() + TIRED); }
     private long tokens;
     synchronized long tokens() { return tokens; }
     private synchronized void spent(long n) { tokens += n; }
@@ -40,30 +52,33 @@ final class Ai {
     JSONObject ask(String prompt) throws IOException {
         if (keys.isEmpty()) throw new IOException("Chưa có khóa API. Mở Cài đặt để nhập.");
         List<String> errors = new ArrayList<>();
-        for (int round = 0; round < 2; round++) {
+        for (int round = 0; round <= WAIT.length; round++) {
             boolean busy = false;
             errors.clear();
             int left = 0;
             for (String p : keys.keySet()) for (String m : models(p)) if (!skip.contains(m)) left++;
             if (left == 0) skip.clear();
             for (String p : keys.keySet()) {
-                for (String model : models(p)) {
+                for (String model : order(p)) {
                     if (skip.contains(model)) continue;
                     long from = System.nanoTime();
                     try {
                         JSONObject o = json(call(p, model, keys.get(p), prompt));
                         used = name(p);
+                        tired.remove(model);
                         return o;
                     } catch (InterruptedIOException e) {
                         if (Thread.currentThread().isInterrupted()) throw e;
                         errors.add(name(p) + ": quá lâu không trả lời");
                         skip.add(model);
+                        rest(model);
                         Trace.add("AI " + model + ": quá thời gian chờ sau " + Trace.sec(from));
                     } catch (Failed e) {
                         errors.add(name(p) + ": " + e.getMessage());
                         busy |= e.busy;
                         Trace.add("AI " + model + ": lỗi sau " + Trace.sec(from) + ", " + e.getMessage());
-                        if (!e.busy) skip.add(model);
+                        if (e.busy) rest(model);
+                        if (!e.busy || System.nanoTime() - from > 10000000000L) skip.add(model); // bận mà còn bắt chờ lâu thì thôi hẳn trong lần chạy này
                         if (e.badKey) { skip.addAll(java.util.Arrays.asList(models(p))); break; }
                     } catch (IOException e) {
                         errors.add(name(p) + ": " + (e.getMessage() == null ? "lỗi mạng" : e.getMessage()));
@@ -71,9 +86,10 @@ final class Ai {
                     }
                 }
             }
-            if (!busy || round == 1) break;
-            Trace.add("AI: hết lượt hoặc máy chủ bận, nghỉ " + WAIT / 1000 + "s rồi thử lại");
-            net.pause(WAIT); // gói miễn phí giới hạn số lượt mỗi phút
+            if (!busy) break;
+            if (round == WAIT.length) { if (keys.size() == 1) errors.add("Nhập thêm khóa của một AI khác trong Cài đặt thì app tự chuyển sang khi " + name(keys.keySet().iterator().next()) + " bận."); break; }
+            Trace.add("AI: hết lượt hoặc máy chủ bận, nghỉ " + WAIT[round] / 1000 + "s rồi thử lại");
+            net.pause(WAIT[round]);
         }
         throw new IOException(String.join("\n", new java.util.LinkedHashSet<>(errors)));
     }

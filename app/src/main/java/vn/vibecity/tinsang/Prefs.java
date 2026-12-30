@@ -28,6 +28,14 @@ final class Prefs {
     static String about(Context c) { return of(c).getString("about", ""); }
     static String main(Context c) { return of(c).getString("main", Ai.GEMINI); }
 
+    /** Nhớ model nào đang bận để lần chạy sau không mất công chờ nó. */
+    static void loadTired(Context c, Ai ai) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(of(c).getString("tired", "{}"));
+            for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); ai.tired.put(k, o.optLong(k)); }
+        } catch (org.json.JSONException e) { ai.tired.clear(); }
+    }
+    static void saveTired(Context c, Ai ai) { of(c).edit().putString("tired", new org.json.JSONObject(ai.tired).toString()).apply(); }
     private static final int BAD = 40;
     /** Các tin người đọc bấm "Không hợp", mới nhất ở cuối, giữ 40 tin gần nhất. */
     static synchronized org.json.JSONArray bad(Context c) { try { return new org.json.JSONArray(of(c).getString("bad", "[]")); } catch (org.json.JSONException e) { return new org.json.JSONArray(); } }
