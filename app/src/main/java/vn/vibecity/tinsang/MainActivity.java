@@ -93,7 +93,8 @@ public class MainActivity extends Activity {
         super.onStart();
         Fetch.listener = this::state;
         Fetch.plan(this);
-        if (ready) state();
+        Notify.clear(this);
+        if (ready) { state(); send("notify", obj()); } // có thể vừa đổi quyền trong cài đặt Android
     }
     @Override protected void onStop() { super.onStop(); Fetch.listener = null; }
     @Override protected void onDestroy() {
@@ -105,6 +106,17 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
     @Override @SuppressWarnings("deprecation") public void onBackPressed() { web.evaluateJavascript("window.onBack&&onBack()", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
+
+    private void askNotify() {
+        SharedPreferences s = Prefs.of(this);
+        boolean before = s.getBoolean("askedNotify", false);
+        s.edit().putBoolean("askedNotify", true).apply();
+        // Đã từ chối hẳn thì Android không hỏi nữa, phải bật trong cài đặt của máy
+        if (Build.VERSION.SDK_INT >= 33 && !Notify.granted(this) && (!before || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)))
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+        else go(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) { super.onRequestPermissionsResult(code, names, results); send("notify", obj()); }
 
     private void take(Intent i) {
         Uri u = i == null ? null : i.getData();
@@ -127,7 +139,11 @@ public class MainActivity extends Activity {
     final class Bridge {
         @JavascriptInterface public String info() { return obj("version", BuildConfig.VERSION_NAME, "trial", BuildConfig.DEBUG).toString(); }
         @JavascriptInterface public void ready() {
-            runOnUiThread(() -> { ready = true; state(); sendTarget(); });
+            runOnUiThread(() -> {
+                ready = true; state(); sendTarget();
+                // Hỏi quyền một lần, khi app đã dùng được
+                if (Prefs.ready(MainActivity.this) && Notify.wanted(MainActivity.this) && !Notify.granted(MainActivity.this) && !Prefs.of(MainActivity.this).getBoolean("askedNotify", false)) askNotify();
+            });
             online.execute(() -> { Days.prune(MainActivity.this); Ota.clean(MainActivity.this); });
             if (!BuildConfig.DEBUG && System.currentTimeMillis() - Prefs.of(MainActivity.this).getLong("checked", 0) > 86400000L) checkUpdate(false);
         }
@@ -177,13 +193,23 @@ public class MainActivity extends Activity {
             Fetch.now(MainActivity.this);
         }
 
+        @JavascriptInterface public void notifyMe(boolean on) {
+            Prefs.of(MainActivity.this).edit().putBoolean("notify", on).apply();
+            if (on && !Notify.allowed(MainActivity.this)) runOnUiThread(MainActivity.this::askNotify);
+        }
+        /** Gửi thử bằng tin đang có, để biết máy có chặn không. */
+        @JavascriptInterface public String tryNotify() {
+            JSONArray a = new JSONArray();
+            for (String t : new String[]{"Khi có tin mới, các tựa tin sẽ hiện ở đây", "Chạm vào thông báo để mở app"}) a.put(obj("title", t, "topic", "tc"));
+            return Notify.on(MainActivity.this) && Notify.show(MainActivity.this, "", a, "Thông báo thử của Tin Sáng") ? "ok" : "error";
+        }
         /** Tải lại tờ của một ngày đã qua. */
         @JavascriptInterface public void past(String date) { if (date.matches("\\d{4}-\\d{2}-\\d{2}")) Fetch.past(MainActivity.this, date); }
 
         @JavascriptInterface public String settings() {
             JSONArray a = new JSONArray();
             for (String p : Ai.ALL) { String k = Prefs.api(MainActivity.this, p); a.put(obj("id", p, "name", Ai.name(p), "tail", k.length() < 8 ? "" : k.substring(k.length() - 4), "on", !k.isEmpty())); }
-            return obj("main", Prefs.main(MainActivity.this), "slots", new JSONArray(java.util.Arrays.asList(box(Prefs.slots(MainActivity.this)))), "about", Prefs.about(MainActivity.this), "bad", Prefs.bad(MainActivity.this).length(), "size", Days.size(MainActivity.this), "ai", a).toString();
+            return obj("main", Prefs.main(MainActivity.this), "slots", new JSONArray(java.util.Arrays.asList(box(Prefs.slots(MainActivity.this)))), "about", Prefs.about(MainActivity.this), "bad", Prefs.bad(MainActivity.this).length(), "size", Days.size(MainActivity.this), "notify", Notify.on(MainActivity.this), "ai", a).toString();
         }
         @JavascriptInterface public String setKey(String provider, String key) {
             if (!java.util.Arrays.asList(Ai.ALL).contains(provider)) return "error";

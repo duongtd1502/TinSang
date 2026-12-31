@@ -1,3 +1,1 @@
-- Gemini bận (lỗi 503) thì app nhớ và gọi ngay model đang chạy được, thử lại 3 vòng thay vì 2, bớt chờ vô ích.
-- Tóm tắt được phần nào thì giữ phần đó, không bỏ cả lượt.
-- Lọc mục Chính sách chặt hơn: bỏ vụ án và quy định của tỉnh, thành khác.
+- Thông báo khi lấy xong tin mới, có sẵn các tựa tin; chạm để mở đúng ngày. Bật, tắt hoặc gửi thử trong Cài đặt.

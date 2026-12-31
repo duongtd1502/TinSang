@@ -110,6 +110,7 @@ public class Fetch extends JobService {
             JSONObject before = Days.load(this, date);
             if (before == null) throw new IOException("Không đọc được tờ tin đang có");
             String about = Prefs.about(this);
+            org.json.JSONArray again = new org.json.JSONArray();
             boolean today = date.equals(Days.today());
             for (String s : today ? turns.split(",") : new String[]{"-1"}) {
                 int turn = Integer.parseInt(s);
@@ -129,7 +130,10 @@ public class Fetch extends JobService {
                 }
                 Days.replace(this, date, fresh, turn, before);
                 before = null;
+                for (int i = 0; i < fresh.getJSONArray("items").length(); i++) again.put(fresh.getJSONArray("items").get(i));
             }
+            LocalDate d = LocalDate.parse(date);
+            Notify.done(this, date, again, "tin vừa chọn lại" + (today ? "" : " cho ngày " + d.getDayOfMonth() + "/" + d.getMonthValue()));
         } catch (IOException | JSONException | RuntimeException e) {
             error = say(e).replace(" App sẽ thử lại.", " Hãy bấm lấy lại.");
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
@@ -158,7 +162,9 @@ public class Fetch extends JobService {
             head("TẢI NGÀY CŨ " + date);
             tell("Đang chuẩn bị");
             LocalDate d = LocalDate.parse(date);
-            Days.save(this, maker(ai).past(d, Prefs.about(this), seen(Days.urlsNear(this, d)), System.currentTimeMillis(), new java.util.ArrayList<>()));
+            JSONObject got = maker(ai).past(d, Prefs.about(this), seen(Days.urlsNear(this, d)), System.currentTimeMillis(), new java.util.ArrayList<>());
+            Days.save(this, got);
+            Notify.done(this, date, got.getJSONArray("items"), "tin ngày " + d.getDayOfMonth() + "/" + d.getMonthValue());
         } catch (IOException | JSONException | RuntimeException e) {
             error = say(e).replace(" App sẽ thử lại.", " Hãy bấm tải lại.");
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");
@@ -199,7 +205,10 @@ public class Fetch extends JobService {
             ai = ai();
             if (trial) Trace.add("Đây là lần chạy thử, không lưu tin");
             JSONObject fresh = maker(ai).make(today, Prefs.about(this), seen(Days.recentUrls(this)), System.currentTimeMillis(), Days.load(this, today));
-            if (!trial) Days.append(this, fresh, turn);
+            if (!trial) {
+                Days.append(this, fresh, turn);
+                Notify.done(this, today, fresh.getJSONArray("items"), "tin mới buổi " + Slots.NAME[turn].toLowerCase(java.util.Locale.ROOT));
+            }
         } catch (IOException | JSONException | RuntimeException e) {
             error = say(e);
             Trace.add("KHÔNG THÀNH: " + error + " [" + Trace.why(e) + "]");

@@ -49,7 +49,7 @@ public class Widget extends AppWidgetProvider {
     }
     private static Intent target(Context c) { return new Intent(c, MainActivity.class).setAction(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP); }
     private static Uri uri(String path) { return Uri.parse("tinsang://mo/" + path); }
-    private static PendingIntent open(Context c, String path) {
+    static PendingIntent open(Context c, String path) {
         return PendingIntent.getActivity(c, 0, target(c).setData(uri(path)), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     private static String empty(Context c) { return Prefs.ready(c) ? "Chưa có tin. Chạm để mở app." : "Chạm để nhập khóa API."; }

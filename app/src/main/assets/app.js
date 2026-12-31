@@ -7,6 +7,7 @@ const ICON = {
   star: 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z', clock: 'M12 7v5l3 2M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', person: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 20c1-4 4-6 8-6s7 2 8 6',
   feed: 'M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M5 18h.5', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h16v7H4z', page: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', down: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   again: 'M20 11a8 8 0 0 0-14.5-4L3 9.5M3 4v5.500h5.500M4 13a8 8 0 0 0 14.500 4L21 14.500M21 20v-5.500h-5.500', spin: 'M12 3a9 9 0 1 0 9 9', dot: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', disk: 'M5 6c0-4 14-4 14 0v12c0 4-14 4-14 0zM5 6c0 4 14 4 14 0M5 12c0 4 14 4 14 0',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4',
   gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
 };
 // Trang tạo khóa API của từng hãng; mở bằng trình duyệt của máy
@@ -233,6 +234,10 @@ const SCREENS = {
           if (isNaN(v) || (k > 0 && v <= s.slots[k - 1]) || (k < 2 && v >= s.slots[k + 1])) { toast('Giờ phải theo thứ tự sáng, trưa, chiều'); e.target.value = hhmm(s.slots[k]); return; }
           s.slots[k] = v; N.set(k ? 'minute' + k : 'minute', String(v)); toast('Đã đổi giờ cập nhật');
         } }), svg(ICON.next)))), 'Mỗi lần thêm tối đa 12 tin mới đúng chủ đề, tin của lần trước vẫn giữ. Android có thể chạy trễ để tiết kiệm pin.'),
+      group('Thông báo', [
+        h('button', { class: 'cell', role: 'switch', 'aria-checked': String(!!s.notify), onclick: () => { N.notifyMe(!s.notify); drawSettings(); } }, tile('bell', C.red), h('span', { class: 'in' }, h('span', { class: 'tx' }, 'Báo khi có tin mới'), h('span', { class: 'switch' + (s.notify ? ' on' : '') }))),
+        s.notify && action('Gửi thử một thông báo', () => toast(N.tryNotify() === 'ok' ? 'Đã gửi, kéo thanh thông báo xuống để xem' : 'Android đang chặn thông báo')),
+      ], 'Báo khi lấy xong tin mà bạn không mở app. Lượt không có tin hợp thì không báo.'),
       group('Tờ tin', [
         row({ icon: 'person', color: C.blue, text: 'Vài dòng về bạn', value: s.about ? 'Đã ghi' : 'Chưa ghi', tap: () => go('about') }),
         row({ icon: 'feed', color: C.orange, text: 'Nguồn tin', value: topics.filter(t => !t.old).length + ' chủ đề', tap: () => go('sources') }),
@@ -327,7 +332,8 @@ window.nat = (event, data) => {
     reload(); day = null;
     const [date, id] = data.path.split('/'), d = days.some(x => x.date === date) && openDay(date);
     if (d) id && d.items.some(i => i.id === id) ? go('story', { date, id }) : go('today', { date });
-  } else if (event === 'tested') { tested[data.id] = data; if (screen.name === 'ai') drawSettings(); }
+  } else if (event === 'notify') { if (screen.name === 'settings') drawSettings(); }
+  else if (event === 'tested') { tested[data.id] = data; if (screen.name === 'ai') drawSettings(); }
   else if (event === 'update') { update = data; if (screen.name === 'settings') drawSettings(); else if (data.name) toast('Có bản ' + data.name + '. Mở Cài đặt để cập nhật.'); }
   else if (event === 'message') toast(data.message);
 };
