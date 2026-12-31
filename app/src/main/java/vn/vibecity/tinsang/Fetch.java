@@ -141,6 +141,7 @@ public class Fetch extends JobService {
         Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + ai.tokens() + " token");
         Prefs.saveTired(this, ai);
         Prefs.of(this).edit().putString("redoError", error).putString("redoDate", date).apply();
+        if (!error.isEmpty()) Notify.failed(this, date, "Chưa lấy lại được tin", error, "Tin đang có vẫn còn. Chạm để mở app.");
         Widget.refresh(this);
         doing = "";
         tell("");
@@ -172,6 +173,7 @@ public class Fetch extends JobService {
         Trace.add("=== HẾT, tổng " + Trace.sec(from) + ", " + ai.tokens() + " token");
         Prefs.saveTired(this, ai);
         Prefs.of(this).edit().putString("pastError", error).putString("pastDate", date).apply();
+        if (!error.isEmpty()) Notify.failed(this, "", "Chưa tải được tin ngày " + date.substring(8) + "/" + date.substring(5, 7), error, "Chạm để mở app.");
         Widget.refresh(this);
         tell("");
         doing = "";
@@ -221,7 +223,13 @@ public class Fetch extends JobService {
         s.edit().putString("error", error).putString("tryDay", tryKey(turn)).putInt("tries", tries).apply();
         if (error.isEmpty()) plan(this);
         // Khi báo thức này kêu, Wake đặt lại lịch bình thường
-        else alarm(this, tries < TRIES && Prefs.ready(this) ? Math.min(System.currentTimeMillis() + RETRY, nextAt(this)) : nextAt(this));
+        else {
+            boolean more = tries < TRIES && Prefs.ready(this);
+            long at = more ? Math.min(System.currentTimeMillis() + RETRY, nextAt(this)) : nextAt(this);
+            alarm(this, at);
+            if (Slots.tellFail(tries, TRIES, error)) Notify.failed(this, "", "Chưa lấy được tin buổi " + Slots.NAME[turn].toLowerCase(java.util.Locale.ROOT), error,
+                (more ? "App tự thử lại khoảng " : "App thôi thử lượt này, lượt kế tiếp lúc ") + java.time.Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) + ". Chạm để thử ngay.");
+        }
         Widget.refresh(this);
         tell("");
     }

@@ -245,6 +245,7 @@ public class CoreTest {
         JSONObject first = Slots.merge(null, make(new Fake(), new HashSet<>(), "gemini"), 2);
         eq(2, Slots.last(first), "bỏ lỡ sáng và trưa"); eq(1, first.getJSONArray("turns").length(), "chỉ lượt chiều");
     }
+    static void tell() { String b = "Gemini: máy chủ đang bận (503)"; StringBuilder s = new StringBuilder(); for (int i = 1; i <= 6; i++) if (Slots.tellFail(i, 6, b)) s.append(i); eq("26", s.toString(), "báo lỗi hai lần là cùng"); ok(Slots.tellFail(1, 6, "Gemini: khóa API không dùng được (401)"), "lỗi khóa báo ngay"); }
     static JSONObject at(JSONObject day, int i) throws Exception { return day.getJSONArray("items").getJSONObject(i); }
     /** Lấy lại tin theo mô tả mới. */
     static void again() throws Exception {
@@ -292,5 +293,5 @@ public class CoreTest {
         ok(!all.contains("sk-abc") && !all.contains("AIza") && !all.contains("khoa-"), "nhật ký không lộ khóa");
         for (String s : l) ok(!s.contains("\n") && s.length() < 600, "mỗi việc một dòng");
     }
-    public static void main(String[] a) throws Exception { text(); whole(); strict(); fallback(); past(); slots(); again(); trace(); System.out.println("Phần lõi: đạt"); }
+    public static void main(String[] a) throws Exception { text(); whole(); strict(); fallback(); past(); slots(); tell(); again(); trace(); System.out.println("Phần lõi: đạt"); }
 }

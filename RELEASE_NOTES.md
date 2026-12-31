@@ -1,1 +1,1 @@
-- Thông báo khi lấy xong tin mới, có sẵn các tựa tin; chạm để mở đúng ngày. Bật, tắt hoặc gửi thử trong Cài đặt.
+- Thông báo cả khi lấy tin thất bại: ghi rõ lý do và giờ app tự thử lại, chạm để thử ngay.

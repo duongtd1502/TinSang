@@ -17,6 +17,8 @@ final class Slots {
         for (int m : at) { LocalDateTime t = now.toLocalDate().atTime(m / 60, m % 60); if (t.isAfter(now)) return t; }
         return now.toLocalDate().plusDays(1).atTime(at[0] / 60, at[0] % 60);
     }
+    /** Có báo lỗi ở lần thử này không: lần đầu hỏng thường tự khỏi nên đợi lần hai, và báo lại khi app thôi thử. Lỗi khóa thì báo ngay. */
+    static boolean tellFail(int tries, int max, String error) { return tries == 2 || tries == max || tries == 1 && (error.contains("khóa API không dùng được") || error.contains("tài khoản hết tiền")); }
     /** Tin làm từ bản cũ không ghi lượt, coi như lượt sáng. */
     static int of(JSONObject item) { return item.optInt("turn", 0); }
     static boolean has(JSONObject day, int turn) {
