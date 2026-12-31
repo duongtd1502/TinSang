@@ -1,1 +1,2 @@
-- Thông báo cả khi lấy tin thất bại: ghi rõ lý do và giờ app tự thử lại, chạm để thử ngay.
+- Thông báo bật lên đầu màn hình, hiện cả ở màn hình khóa và có rung (nếu máy cho phép).
+- Gửi thử sau 10 giây để kịp khóa màn hình; có lối tắt vào cài đặt thông báo của máy.

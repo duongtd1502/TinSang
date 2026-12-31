@@ -236,7 +236,8 @@ const SCREENS = {
         } }), svg(ICON.next)))), 'Mỗi lần thêm tối đa 12 tin mới đúng chủ đề, tin của lần trước vẫn giữ. Android có thể chạy trễ để tiết kiệm pin.'),
       group('Thông báo', [
         h('button', { class: 'cell', role: 'switch', 'aria-checked': String(!!s.notify), onclick: () => { N.notifyMe(!s.notify); drawSettings(); } }, tile('bell', C.red), h('span', { class: 'in' }, h('span', { class: 'tx' }, 'Báo tin mới và khi lấy tin lỗi'), h('span', { class: 'switch' + (s.notify ? ' on' : '') }))),
-        s.notify && action('Gửi thử một thông báo', () => toast(N.tryNotify() === 'ok' ? 'Đã gửi, kéo thanh thông báo xuống để xem' : 'Android đang chặn thông báo')),
+        s.notify && action('Gửi thử một thông báo', () => toast(N.tryNotify() === 'ok' ? 'Khóa màn hình đi, 10 giây nữa sẽ báo' : 'Android đang chặn thông báo')),
+        action('Mở cài đặt thông báo của máy', () => N.notifySettings()),
       ], 'Chỉ báo khi bạn không mở app. Lấy tin hỏng thì app tự thử lại, hỏng tới lần thứ hai mới báo.'),
       group('Tờ tin', [
         row({ icon: 'person', color: C.blue, text: 'Vài dòng về bạn', value: s.about ? 'Đã ghi' : 'Chưa ghi', tap: () => go('about') }),

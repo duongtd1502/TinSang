@@ -13,12 +13,15 @@ import org.json.JSONObject;
 
 /** Báo khi có tin mới. Chỉ một thông báo, lượt sau thay lượt trước; app đang mở thì không báo. */
 final class Notify {
-    private static final String CHANNEL = "tin";
+    private static final String CHANNEL = "tin2"; // đổi mã vì Android không cho app tự nâng mức của kênh đã tạo
     private static final int ID = 1, FAIL = 2, LINES = 6;
 
     private static NotificationManager manager(Context c) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "Tin mới", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "Tin mới", NotificationManager.IMPORTANCE_HIGH); // bật lên đầu màn hình
+        ch.enableVibration(true);
+        ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        m.deleteNotificationChannel("tin");
         ch.setDescription("Báo khi app lấy xong tin");
         m.createNotificationChannel(ch); // gọi lại nhiều lần cũng không đổi lựa chọn của người dùng
         return m;
@@ -31,7 +34,21 @@ final class Notify {
         return granted(c) && m.areNotificationsEnabled() && m.getNotificationChannel(CHANNEL).getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
     static boolean on(Context c) { return wanted(c) && allowed(c); }
-    static void clear(Context c) { NotificationManager m = c.getSystemService(NotificationManager.class); m.cancel(ID); m.cancel(FAIL); }
+    /** Mở app thì gỡ thông báo. Ghi lại nó còn nằm đó không, để biết máy có tự dọn mất không. */
+    static void clear(Context c) {
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        int n = m.getActiveNotifications().length;
+        if (n > 0) Trace.add("Mở app, gỡ " + n + " thông báo còn trên thanh");
+        m.cancel(ID); m.cancel(FAIL);
+    }
+    /** Tình trạng của máy lúc gửi: mức của kênh, chuông, không làm phiền. */
+    private static String how(Context c) {
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        int ring = c.getSystemService(android.media.AudioManager.class).getRingerMode(), level = m.getNotificationChannel(CHANNEL).getImportance();
+        return ", mức " + level + (level >= NotificationManager.IMPORTANCE_HIGH ? " (bật lên màn hình)" : " (chỉ nằm trên thanh)")
+            + ", chuông " + (ring == android.media.AudioManager.RINGER_MODE_NORMAL ? "bật" : ring == android.media.AudioManager.RINGER_MODE_VIBRATE ? "rung" : "tắt")
+            + ", không làm phiền " + (m.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_ALL ? "tắt" : "đang bật");
+    }
     private static boolean silent(Context c) {
         if (Fetch.listener != null) return true; // đang mở app thì kết quả hiện ngay trên màn hình rồi
         String why = !wanted(c) ? "bạn đã tắt trong Cài đặt" : !allowed(c) ? "Android chưa cho phép" : null;
@@ -45,8 +62,8 @@ final class Notify {
             String text = why + "\n" + then;
             manager(c).notify(FAIL, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify).setColor(c.getColor(R.color.red))
                 .setContentTitle(title).setContentText(why).setStyle(new Notification.BigTextStyle().bigText(text))
-                .setContentIntent(Widget.open(c, date)).setAutoCancel(true).setShowWhen(true).build());
-            Trace.add("Đã gửi thông báo lỗi");
+                .setContentIntent(Widget.open(c, date)).setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).setShowWhen(true).build());
+            Trace.add("Đã gửi thông báo lỗi" + how(c));
         } catch (RuntimeException e) { Trace.add("Không gửi được thông báo: " + Trace.why(e)); }
     }
 
@@ -67,8 +84,8 @@ final class Notify {
         if (l.size() > LINES) s.setSummaryText("và " + (l.size() - LINES) + " tin nữa");
         manager(c).notify(ID, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notify).setColor(c.getColor(R.color.red))
             .setContentTitle(date.isEmpty() ? what : l.size() + " " + what).setContentText(l.get(0).optString("title")).setStyle(s)
-            .setContentIntent(Widget.open(c, date)).setAutoCancel(true).setShowWhen(true).build());
-        Trace.add("Đã gửi thông báo, " + l.size() + " tin");
+            .setContentIntent(Widget.open(c, date)).setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).setShowWhen(true).build());
+        Trace.add("Đã gửi thông báo, " + l.size() + " tin" + how(c));
         return true;
     }
 }

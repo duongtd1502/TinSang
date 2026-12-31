@@ -197,11 +197,15 @@ public class MainActivity extends Activity {
             Prefs.of(MainActivity.this).edit().putBoolean("notify", on).apply();
             if (on && !Notify.allowed(MainActivity.this)) runOnUiThread(MainActivity.this::askNotify);
         }
+        @JavascriptInterface public void notifySettings() { go(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
         /** Gửi thử bằng tin đang có, để biết máy có chặn không. */
         @JavascriptInterface public String tryNotify() {
             JSONArray a = new JSONArray();
             for (String t : new String[]{"Khi có tin mới, các tựa tin sẽ hiện ở đây", "Chạm vào thông báo để mở app"}) a.put(obj("title", t, "topic", "tc"));
-            return Notify.on(MainActivity.this) && Notify.show(MainActivity.this, "", a, "Thông báo thử của Tin Sáng") ? "ok" : "error";
+            if (!Notify.on(MainActivity.this)) return "error";
+            android.content.Context c = getApplicationContext();
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> Notify.show(c, "", a, "Thông báo thử của Tin Sáng"), 10000); // đủ thời gian khóa màn hình
+            return "ok";
         }
         /** Tải lại tờ của một ngày đã qua. */
         @JavascriptInterface public void past(String date) { if (date.matches("\\d{4}-\\d{2}-\\d{2}")) Fetch.past(MainActivity.this, date); }
